@@ -3,17 +3,33 @@
  * Home — the studio's public front page.
  *
  * Content is drawn from `src/data/products.ts` so the featured tools shown
- * here and on `/tools` can never disagree.
+ * here and on `/tools` can never disagree. The Devlog teaser is drawn from the
+ * `devlog` content collection so the homepage cannot show a stale placeholder
+ * once posts are published.
  *
  * PUBLIC-CONTENT POLICY: nothing on this page reveals unreleased game titles,
  * internal milestones, private roadmaps, or workflow details. Games are
  * referenced only as being in development.
  */
+import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHead from '../components/SectionHead.astro';
 import ProductCard from '../components/ProductCard.astro';
+import DevlogCard from '../components/DevlogCard.astro';
 import { FEATURED_PRODUCTS } from '../data/products';
 import { HOME_TITLE, SITE_DESCRIPTION } from '../data/site';
+
+/**
+ * Newest published post, newest first. Drafts are filtered out here exactly as
+ * they are on `/devlog`, so the teaser can never promote an unpublished entry.
+ *
+ * Nothing about this post is written into this file: the date, title, summary
+ * and article URL all come from the entry itself, and publishing a newer post
+ * makes that post the teaser on the next build.
+ */
+const latestPost = (
+  await getCollection('devlog', ({ data }) => !data.draft)
+).sort((a, b) => b.data.publishDate.getTime() - a.data.publishDate.getTime())[0];
 ---
 
 <BaseLayout title={HOME_TITLE} description={SITE_DESCRIPTION} isHome>
@@ -94,11 +110,24 @@ import { HOME_TITLE, SITE_DESCRIPTION } from '../data/site';
         />
       </div>
 
-      <div class="banner">
-        <p class="banner__text">
-          No posts yet. This is where release notes and development write-ups
-          will appear.
-        </p>
+      {/*
+        Teaser for the newest published post, rendered by the same `DevlogCard`
+        the Devlog index uses so the two can never diverge in design or content.
+      */}
+      <div class="devlog-teaser">
+        {
+          latestPost ? (
+            <DevlogCard entry={latestPost} />
+          ) : (
+            /* Reachable only while the collection has no published posts. */
+            <div class="banner">
+              <p class="banner__text">
+                Nothing has been published yet. Release notes and development
+                write-ups will appear here.
+              </p>
+            </div>
+          )
+        }
       </div>
     </div>
   </section>
@@ -208,6 +237,15 @@ import { HOME_TITLE, SITE_DESCRIPTION } from '../data/site';
   .section--tinted {
     background-color: var(--color-backdrop);
     border-block: var(--border-width) solid var(--color-border);
+  }
+
+  /* Devlog teaser ------------------------------------------------------ */
+
+  /* One entry only, held to the prose measure so the card reads as a single
+     focused teaser rather than a full-width listing. `SectionHead` above
+     already supplies the gap. */
+  .devlog-teaser {
+    max-width: var(--content-width-prose);
   }
 
   /* Banner ------------------------------------------------------------- */

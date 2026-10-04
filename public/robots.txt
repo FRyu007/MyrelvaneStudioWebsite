@@ -2,11 +2,10 @@
 #
 # Everything on this site is public and may be indexed.
 #
-# No Sitemap directive is declared on purpose: a sitemap must be an absolute
-# URL, and the studio does not own a production domain yet. Adding one before
-# the domain exists would publish a broken reference. Add
-# `Sitemap: https://<domain>/sitemap.xml` here at the same time as `site` is
-# set in astro.config.mjs.
+# A Sitemap directive will be added when the production domain is set.
+# A sitemap must be an absolute URL, so declaring one before the domain exists
+# would publish a broken reference. Add the directive at the same time as
+# `site` is set in astro.config.mjs.
 
 User-agent: *
 Allow: /
