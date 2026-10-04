@@ -1,0 +1,120 @@
+---
+/**
+ * The single global layout. Every route renders through this file, which owns
+ * the document shell, the SEO defaults, and the page's landmark structure.
+ *
+ * SEO notes:
+ * - `lang` is fixed to `en`; localisation is deliberately out of scope for
+ *   Phase 0.
+ * - The canonical URL is only emitted when a site origin is actually known
+ *   (via Astro's `site` config or `SITE_URL` in `src/data/site.ts`). We do not
+ *   yet own a domain, so no canonical tag is fabricated.
+ * - Open Graph and Twitter tags are emitted from the same title/description,
+ *   and `og:url` follows the same "only when known" rule. Pages can extend
+ *   `<head>` through the `head` slot.
+ */
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '../data/site';
+import '../styles/tokens.css';
+import '../styles/global.css';
+
+interface Props {
+  /** Document title. Omit on the home page to use the bare studio name. */
+  title?: string;
+  /** Meta description. Falls back to the site-wide default. */
+  description?: string;
+  /** Set on the home page so the title is not suffixed with the studio name. */
+  isHome?: boolean;
+}
+
+const { title, description = SITE_DESCRIPTION, isHome = false } = Astro.props;
+
+const documentTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
+
+/**
+ * Absolute origin for canonical/OG URLs, or an empty string when no domain is
+ * configured yet. Structured so Phase 1 only has to set `site` in
+ * `astro.config.mjs` — no template changes required.
+ */
+const configuredOrigin = Astro.site?.origin ?? SITE_URL;
+
+const canonicalUrl =
+  configuredOrigin && !isHome ? new URL(Astro.url.pathname, configuredOrigin) : null;
+const ogUrl = configuredOrigin ? new URL(Astro.url.pathname, configuredOrigin) : null;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+
+    <title>{documentTitle}</title>
+    <meta name="description" content={description} />
+
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={documentTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content="en" />
+    {ogUrl && <meta property="og:url" content={ogUrl} />}
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={documentTitle} />
+    <meta name="twitter:description" content={description} />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+
+    <slot name="head" />
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div class="page">
+      <SiteHeader />
+
+      <main class="page__main" id="main-content" tabindex="-1">
+        <slot />
+      </main>
+
+      <SiteFooter />
+    </div>
+  </body>
+</html>
+
+<style>
+  /*
+   * Flex column with `min-height: 100dvh` so the footer sits at the bottom of
+   * short pages (the placeholder pages especially) instead of floating
+   * mid-screen. `margin-block-start: auto` on the footer does the pushing.
+   */
+  .page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .page__main {
+    flex: 1 1 auto;
+  }
+
+  /*
+   * `tabindex="-1"` on <main> lets the skip link move focus into the content.
+   * That programmatic focus should not paint a focus ring around the whole
+   * page, so it is suppressed here specifically for `:focus`.
+   */
+  .page__main:focus {
+    outline: none;
+  }
+
+  .page__main:focus-visible {
+    outline: none;
+  }
+</style>

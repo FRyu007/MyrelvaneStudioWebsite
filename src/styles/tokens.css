@@ -1,0 +1,193 @@
+/*
+ * Myrelvane Studio — Design Tokens
+ * ---------------------------------------------------------------------------
+ * The single source of truth for the site's visual system. Every colour,
+ * space, radius, width, size and shadow used anywhere in `src/` resolves to a
+ * variable declared here. No component or page may hardcode an arbitrary
+ * value; if something new is needed, add a semantic token in this file first.
+ *
+ * Colour values are the exact Myrelvane palette used across our Godot
+ * products (`MyrelvanePalette`), so the site reads as the same studio as the
+ * tools and games. Direction: deep navy-charcoal base, lifted surfaces, cool
+ * cyan primary accent, restrained violet secondary, soft off-white text.
+ * Nothing here is neon.
+ */
+
+:root {
+  /* ---------------------------------------------------------------
+   * Surfaces
+   * Darkest tone first. Sit backgrounds on `backdrop`, cards on
+   * `surface`, anything raised on `surface-raised`.
+   * --------------------------------------------------------------- */
+  --color-backdrop: #07090e;
+  --color-background: #0b0e14;
+  --color-surface: #141a24;
+  --color-surface-raised: #1b2431;
+  --color-surface-hover: #222d3d;
+
+  /* Hairline separators and decorative emphasis. */
+  --color-border: #253040;
+
+  /* Decorative emphasis only. This reaches just 1.98:1 on
+     `--color-background`, so it must NEVER be used as the boundary of an
+     interactive control — use `--color-border-interactive` for that. */
+  --color-border-strong: #35455c;
+
+  /* Boundary for interactive controls (secondary buttons, the mobile menu
+     toggle). WCAG 1.4.11 requires the visual boundary of a control to clear
+     3:1 against its adjacent background, which `--color-border-strong` does
+     not. This is the same blue-gray hue scaled up until it measures 3.45:1 on
+     `--color-background`, 3.12:1 on `--color-surface` and 3.56:1 on
+     `--color-backdrop`. */
+  --color-border-interactive: #51698c;
+
+  /* ---------------------------------------------------------------
+   * Text
+   * Never pure white — soft off-white reads gentler over long sessions.
+   * --------------------------------------------------------------- */
+  --color-text: #e6edf5;
+  --color-text-secondary: #9fb0c4;
+  --color-text-muted: #8296ac;
+  --color-text-disabled: #5a6a7c;
+
+  /* ---------------------------------------------------------------
+   * Accents
+   * Primary cyan carries calls to action and focus. Violet is a
+   * secondary accent and is used sparingly.
+   * --------------------------------------------------------------- */
+  --color-accent: #4cc9f0;
+  --color-accent-hover: #7bdcff;
+  --color-accent-pressed: #35a8ce;
+  --color-accent-ink: #04202b;
+  --color-accent-soft: #16323f;
+
+  --color-accent-alt: #9b7bf0;
+  --color-accent-alt-ink: #1a1030;
+
+  /* ---------------------------------------------------------------
+   * Semantic status
+   * --------------------------------------------------------------- */
+  --color-success: #4ade80;
+  --color-success-ink: #052615;
+
+  --color-warning: #fbbf24;
+  --color-warning-ink: #2a1d00;
+
+  --color-danger: #f87171;
+  --color-danger-hover: #fa9090;
+  --color-danger-pressed: #d95b5b;
+  --color-danger-ink: #2b0a0a;
+
+  /* Translucent fills for subtle badges and notices, derived from the
+   * solid semantic tones so no second literal is needed for one hue. */
+  --color-success-soft: rgb(74 222 128 / 14%);
+  --color-warning-soft: rgb(251 191 36 / 14%);
+  --color-danger-soft: rgb(248 113 113 / 14%);
+  --color-accent-soft-translucent: rgb(76 201 240 / 12%);
+
+  /* ---------------------------------------------------------------
+   * Spacing scale
+   * 4px base step. Use these instead of one-off margin/padding values.
+   * --------------------------------------------------------------- */
+  --space-3xs: 0.25rem;
+  --space-2xs: 0.5rem;
+  --space-xs: 0.75rem;
+  --space-sm: 1rem;
+  --space-md: 1.5rem;
+  --space-lg: 2rem;
+  --space-xl: 3rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+
+  /* Section rhythm: consistent vertical padding for top-level page bands. */
+  --section-padding-block: var(--space-2xl);
+  --section-padding-block-lg: var(--space-3xl);
+
+  /* ---------------------------------------------------------------
+   * Border radius
+   * --------------------------------------------------------------- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Hairline vs focus ring thickness. */
+  --border-width: 1px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 3px;
+
+  /* ---------------------------------------------------------------
+   * Content widths
+   * `--content-width` is the shell gutter-to-gutter maximum;
+   * `--content-width-prose` caps reading measure so long lines never
+   * stretch past comfortable legibility.
+   * --------------------------------------------------------------- */
+  --content-width: 75rem;
+  --content-width-narrow: 56rem;
+  --content-width-prose: 68ch;
+
+  /* Horizontal page padding. Fluid so the gutter shrinks on small screens
+   * without a media query at every breakpoint. */
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+
+  /* ---------------------------------------------------------------
+   * Typography scale
+   * System font stack: zero webfont payload, zero licensing questions.
+   * --------------------------------------------------------------- */
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", roboto, "Helvetica Neue",
+    arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-mono:
+    ui-monospace, sfmono-regular, "SF Mono", menlo, consolas,
+    "Liberation Mono", monospace;
+
+  /* Fluid sizes: `clamp(min, preferred, max)`. Each tier is used by exactly
+   * one role in the hierarchy, so meaning stays consistent across pages. */
+  --text-brand: 0.8125rem; /* 13px  — eyebrow / brand label */
+  --text-hero: clamp(2.25rem, 1.4rem + 3.8vw, 3.75rem); /* 36 → 60px */
+  --text-title: clamp(1.75rem, 1.3rem + 2vw, 2.5rem); /* 28 → 40px */
+  --text-heading: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); /* 20 → 24px */
+  --text-subheading: 1.0625rem; /* 17px */
+  --text-body: 1rem; /* 16px */
+  --text-small: 0.875rem; /* 14px */
+  --text-meta: 0.8125rem; /* 13px — small metadata */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.75;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Small-caps treatment shared by every eyebrow/label. */
+  --tracking-label: 0.16em;
+
+  /* ---------------------------------------------------------------
+   * Shadow
+   * Dark surfaces need lift expressed through border + soft ambient shadow
+   * rather than heavy drop shadows. No glow.
+   * --------------------------------------------------------------- */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 4px 16px -4px rgb(0 0 0 / 45%);
+  --shadow-lg: 0 12px 32px -12px rgb(0 0 0 / 60%);
+  --shadow-focus: 0 0 0 var(--focus-ring-width) var(--color-accent);
+
+  /* ---------------------------------------------------------------
+   * Motion
+   * Kept minimal in Phase 0; all of it is disabled under
+   * `prefers-reduced-motion`.
+   * --------------------------------------------------------------- */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0.2, 1);
+
+  /* ---------------------------------------------------------------
+   * Layering
+   * --------------------------------------------------------------- */
+  --z-base: 0;
+  --z-sticky-header: 10;
+  --z-mobile-nav: 20;
+}

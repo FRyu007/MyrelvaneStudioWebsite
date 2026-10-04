@@ -1,0 +1,70 @@
+---
+/**
+ * Home — Phase 0 placeholder shell.
+ *
+ * Deliberately contains no project list, no statistics and no testimonials:
+ * none of that content exists yet, and inventing it would put untrue claims on
+ * a public site.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout isHome>
+  <section class="hero">
+    <div class="container">
+      <div class="hero__content">
+        <p class="eyebrow">Myrelvane Studio</p>
+        <h1 class="hero-title">Games. Tools. Worlds built to last.</h1>
+        <p class="lede">
+          Myrelvane Studio is an independent studio making original games and
+          the reusable tools that come out of building them.
+        </p>
+
+        <div class="hero__actions">
+          <a class="button button--primary" href="/games">Explore Games</a>
+          <a class="button button--secondary" href="/tools">Developer Tools</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  /*
+   * `display: grid` with `place-content: center` vertically centres the hero
+   * in the remaining space below the sticky header, so the home page does not
+   * look top-heavy on a tall desktop viewport. `min-height` uses the viewport
+   * minus the header so the footer still lands at the bottom.
+   */
+  .hero {
+    display: grid;
+    place-content: center;
+    min-height: calc(100dvh - 4rem);
+    padding-block: var(--space-xl);
+  }
+
+  .hero__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    /* Guarantees the accent-led heading wraps sensibly rather than running to
+     * a single very wide line on wide monitors. */
+    max-width: 44rem;
+  }
+
+  .hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-2xs);
+  }
+
+  /* Full-width buttons on the narrowest phones: a 390px-wide row cannot fit
+   * two side-by-side buttons without the labels wrapping. */
+  @media (max-width: 26em) {
+    .hero__actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>

@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+---
+
+<BaseLayout
+  title="Devlog"
+  description="Development notes, releases, and studio updates."
+>
+  <section class="page-section">
+    <div class="container">
+      <PageHeader
+        eyebrow="Devlog"
+        title="Devlog"
+        description="Development notes, releases, and studio updates."
+      />
+      <PlaceholderPanel summary="Posts will be published here as work progresses. Nothing has been written yet." />
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-section {
+    padding-block-end: var(--section-padding-block);
+  }
+</style>

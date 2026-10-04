@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+---
+
+<BaseLayout
+  title="About"
+  description="About Myrelvane Studio and what we build."
+>
+  <section class="page-section">
+    <div class="container">
+      <PageHeader
+        eyebrow="About"
+        title="About"
+        description="About Myrelvane Studio and what we build."
+      />
+      <PlaceholderPanel summary="The studio's background, team and current focus will be described here." />
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-section {
+    padding-block-end: var(--section-padding-block);
+  }
+</style>

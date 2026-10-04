@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+---
+
+<BaseLayout
+  title="Support Myrelvane"
+  description="Optional ways to support future Myrelvane Studio projects."
+>
+  <section class="page-section">
+    <div class="container">
+      <PageHeader
+        eyebrow="Support"
+        title="Support Myrelvane"
+        description="Optional ways to support future Myrelvane Studio projects."
+      />
+      <PlaceholderPanel summary="Support options will be listed here once they exist. No payment or donation provider has been set up, so there is nothing to choose from yet." />
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-section {
+    padding-block-end: var(--section-padding-block);
+  }
+</style>

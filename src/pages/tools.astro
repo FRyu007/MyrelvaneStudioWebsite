@@ -1,0 +1,27 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+---
+
+<BaseLayout
+  title="Developer Tools"
+  description="Reusable Godot development tools built from our own production needs."
+>
+  <section class="page-section">
+    <div class="container">
+      <PageHeader
+        eyebrow="Developer Tools"
+        title="Developer Tools"
+        description="Reusable Godot development tools built from our own production needs."
+      />
+      <PlaceholderPanel summary="Each tool will be listed here with what it does, which Godot version it targets, and where to download it." />
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-section {
+    padding-block-end: var(--section-padding-block);
+  }
+</style>

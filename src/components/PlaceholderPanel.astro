@@ -1,0 +1,46 @@
+---
+/**
+ * Neutral placeholder panel for the Phase 0 section pages.
+ *
+ * States plainly that the section is not yet populated. No fake entries, no
+ * invented release dates, no placeholder pricing, and specifically no donation
+ * or payment controls — those come with real content in a later phase.
+ */
+interface Props {
+  /** What this section will eventually hold. */
+  summary: string;
+}
+
+const { summary } = Astro.props;
+---
+
+<div class="placeholder">
+  <p class="placeholder__status">Not yet published</p>
+  <p class="placeholder__summary">{summary}</p>
+</div>
+
+<style>
+  .placeholder {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    max-width: var(--content-width-prose);
+  }
+
+  .placeholder__status {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .placeholder__summary {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+</style>

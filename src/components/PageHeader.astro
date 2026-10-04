@@ -1,0 +1,40 @@
+---
+/**
+ * Standard page header for interior routes: eyebrow, title, and a short
+ * description. Gives every non-home page an identical, consistent opening so
+ * only the copy changes between routes.
+ */
+interface Props {
+  /** Small uppercase label above the title. */
+  eyebrow: string;
+  /** Page heading. Rendered as the page's single `<h1>`. */
+  title: string;
+  /** One brief, truthful sentence describing what will live here. */
+  description: string;
+}
+
+const { eyebrow, title, description } = Astro.props;
+---
+
+<div class="page-header">
+  <p class="eyebrow">{eyebrow}</p>
+  <h1 class="page-title">{title}</h1>
+  <p class="lede">{description}</p>
+</div>
+
+<style>
+  .page-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    max-width: var(--content-width-prose);
+    /* Keeps the header from hugging the top of the viewport on short pages. */
+    padding-block-start: var(--space-xl);
+  }
+
+  @media (min-width: 52em) {
+    .page-header {
+      padding-block-start: var(--space-2xl);
+    }
+  }
+</style>
