@@ -7,11 +7,12 @@
  * intended to be public. Never add internal roadmap items, financial targets,
  * hardware notes, repository paths, or workflow details.
  *
- * Phase 1 deliberately leaves `url` empty and every social/store link unset.
- * The site must not point at a domain we do not yet own, and must not emit a
- * link to an account or store page that does not exist. Both are filled in
- * once real values are confirmed; the layout and footer degrade safely until
- * then.
+ * `url` is deliberately still empty: the site must not point at a domain we do
+ * not yet own. It is filled in once the production domain is confirmed.
+ *
+ * Social and store links are only ever added here once the account actually
+ * exists, so the footer never emits a link to a page that is not there. A
+ * profile left `null` degrades to inert text instead of a dead link.
  */
 
 /** Origin of the deployed site, without a trailing slash. Empty until owned. */
@@ -34,7 +35,8 @@ export const SITE_DESCRIPTION =
  * External profiles. `null` means "not confirmed yet" and the footer renders a
  * plain, non-interactive label rather than a dead link.
  *
- * The X handle is unknown and must stay null until the studio supplies it.
+ * Every entry here is a real, confirmed account. Do not add a profile for an
+ * account the studio has not created, and do not guess a handle.
  */
 export interface SocialProfile {
   /** Visible label. */
@@ -57,7 +59,11 @@ export const SOCIAL_PROFILES: readonly SocialProfile[] = [
     url: 'https://myrelvanestudio.itch.io/',
     accessibleSuffix: ' — Myrelvane Studio store page',
   },
-  // The studio's X account has not been supplied, so this stays `null` and
-  // renders as plain text. Do not guess a handle.
-  { label: 'X', url: null },
+  {
+    label: 'X',
+    url: 'https://x.com/myrelvanestudio',
+    /* "X" on its own gives a screen reader nothing to distinguish it from any
+       other single-letter destination, so name the account. */
+    accessibleSuffix: ' — Myrelvane Studio on X',
+  },
 ];
