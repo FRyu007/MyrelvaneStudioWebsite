@@ -96,13 +96,15 @@ const isLinked = (url: string | null): url is string =>
   }
 
   .site-footer__link {
-    /* `inline-flex` plus a minimum block size keeps the target at or above the
-       24x24 CSS px that WCAG 2.5.8 requires, even though the visible text is
-       only ~14px tall. Padding also gives the focus ring room to render
-       without being clipped. */
+    /* `inline-flex` plus a minimum size on both axes keeps the target at or
+       above the 24x24 CSS px that WCAG 2.5.8 requires. The visible text is only
+       ~14px tall, and a short label such as "X" is also narrower than 24px on
+       its own, so both axes need a floor rather than just the block axis.
+       Padding also gives the focus ring room to render without being clipped. */
     display: inline-flex;
     align-items: center;
     min-block-size: 2rem;
+    min-inline-size: 2rem;
     padding-inline: var(--space-3xs);
     margin-inline-start: calc(-1 * var(--space-3xs));
     border-radius: var(--radius-sm);
@@ -117,12 +119,13 @@ const isLinked = (url: string | null): url is string =>
   }
 
   /* Unconfigured profile: dimmed so it reads as "coming soon" without
-   * pretending to be interactive. Kept at the same height as the linked
-   * variant so the row does not reflow when a URL is added later. */
+   * pretending to be interactive. Kept at the same size as the linked variant
+   * on both axes so the row does not reflow when a URL is added later. */
   .site-footer__label {
     display: inline-flex;
     align-items: center;
     min-block-size: 2rem;
+    min-inline-size: 2rem;
     padding-inline: var(--space-3xs);
     font-size: var(--text-small);
     color: var(--color-text-muted);
