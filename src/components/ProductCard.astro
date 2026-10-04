@@ -94,6 +94,12 @@ const hasStore = typeof product.storeUrl === 'string' && product.storeUrl.length
             target="_blank"
           >
             View on {product.storeLabel}
+            {/*
+              Both cards would otherwise expose an identical accessible name,
+              so a screen reader user could not tell which product the link
+              opens. The product name is appended for assistive tech only.
+            */}
+            <span class="visually-hidden"> — {product.name}</span>
           </a>
         ) : (
           /* Store URL not confirmed yet: no link, because a guessed slug would

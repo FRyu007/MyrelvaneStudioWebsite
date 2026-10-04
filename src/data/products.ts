@@ -52,9 +52,10 @@ export interface Product {
   readonly engine: string;
   readonly availability: Availability;
   /**
-   * Exact public store URL. `null` until a real URL is confirmed — never a
-   * guessed slug. A null value renders as plain text with no link, so the site
-   * can never contain a dead or invented outbound link.
+   * Exact public store URL, or `null` when none is confirmed. A `null` renders
+   * as plain text with no link, so the site can never contain a dead or
+   * invented outbound link. Only ever set this to a URL the studio has
+   * supplied — never a guessed slug.
    */
   readonly storeUrl: string | null;
   /** Store label used in the CTA and footer. */
@@ -85,7 +86,7 @@ export const PRODUCTS: readonly Product[] = [
     ],
     engine: 'Godot 4.6.x · Compatibility renderer · GDScript',
     availability: 'available',
-    storeUrl: null,
+    storeUrl: 'https://myrelvanestudio.itch.io/myrelvane-lan-lobby-kit',
     storeLabel: 'itch.io',
     // No authentic screenshot of the released v1.0.0 UI exists. The only
     // captures in the workspace are Phase 4B, which predates the Phase 4C
@@ -112,7 +113,7 @@ export const PRODUCTS: readonly Product[] = [
     ],
     engine: 'Godot 4.6.2 · Compatibility renderer',
     availability: 'available',
-    storeUrl: null,
+    storeUrl: 'https://myrelvanestudio.itch.io/myrelvane-game-settings-kit',
     storeLabel: 'itch.io',
     image: {
       src: '/assets/tools/game-settings-kit-1080.webp',

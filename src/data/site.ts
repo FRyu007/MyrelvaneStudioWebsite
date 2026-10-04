@@ -37,11 +37,27 @@ export const SITE_DESCRIPTION =
  * The X handle is unknown and must stay null until the studio supplies it.
  */
 export interface SocialProfile {
+  /** Visible label. */
   readonly label: string;
+  /**
+   * Absolute URL, or `null` when not confirmed. A `null` renders as inert text
+   * so the site can never contain a dead link.
+   */
   readonly url: string | null;
+  /**
+   * Extra context appended to the link's accessible name. Two entries reading
+   * only "itch.io" would otherwise be indistinguishable to a screen reader.
+   */
+  readonly accessibleSuffix?: string;
 }
 
 export const SOCIAL_PROFILES: readonly SocialProfile[] = [
-  { label: 'itch.io', url: null },
+  {
+    label: 'itch.io',
+    url: 'https://myrelvanestudio.itch.io/',
+    accessibleSuffix: ' — Myrelvane Studio store page',
+  },
+  // The studio's X account has not been supplied, so this stays `null` and
+  // renders as plain text. Do not guess a handle.
   { label: 'X', url: null },
 ];

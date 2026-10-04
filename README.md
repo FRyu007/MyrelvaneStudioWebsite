@@ -26,9 +26,13 @@ What Phase 1 added:
   compressed from the project's own release-review evidence
 - Real About, Games, Support and Devlog pages
 
-**Still not true:** no itch.io store links, no X account, no games announced, no
-devlog posts, no support/payment options. Those are stated plainly on the site
-rather than filled with placeholders.
+**Still not true:** no X account, no games announced, no devlog posts, no
+support or payment options. Those are stated plainly on the site rather than
+filled with placeholders.
+
+The itch.io store links are live: the official studio page in the footer, and a
+per-tool "View on itch.io" CTA on both released products on the homepage and
+`/tools`.
 
 ### Public-content policy
 
@@ -249,9 +253,28 @@ empty, so the canonical and `og:url` tags are *omitted* rather than pointing at
 a URL we do not own. Setting `site` to the real origin in `astro.config.mjs`
 enables them with no template changes.
 
-Social links in `src/data/site.ts` and store links in `src/data/products.ts`
-are `null`. Both render as plain text, so the site contains **zero external
-links** until real URLs are confirmed. No itch.io slug has been guessed.
+### Outbound links
+
+Every external URL lives in `src/data/` — never in a template. There are
+exactly three, all supplied by the studio:
+
+| URL | Where it renders |
+| --- | --- |
+| `https://myrelvanestudio.itch.io/` | Footer, on every page |
+| `https://myrelvanestudio.itch.io/myrelvane-lan-lobby-kit` | "View on itch.io" CTA on the LAN Lobby card |
+| `https://myrelvanestudio.itch.io/myrelvane-game-settings-kit` | "View on itch.io" CTA on the Game Settings card |
+
+All three open in a new tab with `rel="noopener noreferrer"` (the footer link
+additionally carries `rel="me"`). Store CTA accessible names are made unique by
+appending the product name, so "View on itch.io" is never ambiguous when both
+cards are on the same page.
+
+**X is intentionally still unset** because the studio has not supplied a
+handle. It renders as inert text, never as a link. Do not guess one.
+
+Adding a link means adding an entry to `src/data/site.ts` or
+`src/data/products.ts`; a `null` URL always degrades to plain text rather than
+emitting a dead anchor.
 
 ## Deployment (Cloudflare Workers Static Assets)
 
@@ -304,8 +327,7 @@ dimensions.
 
 Planned, in rough priority order:
 
-1. **Store links** — exact itch.io URLs for both tools, which unblock the
-   "View on itch.io" CTA and the footer link
+1. **X account** — supply the real handle; it stays unset until then
 2. **Devlog content collection** — real posts as Markdown with dates; this is
    the case where a content collection earns its keep
 3. **Authentic LAN Lobby screenshot** — capture the released v1.0.0 UI and

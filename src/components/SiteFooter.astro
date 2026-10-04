@@ -2,9 +2,9 @@
 /**
  * Site footer.
  *
- * Social profiles render as links only when a real URL is configured in
- * `src/data/site.ts`. Until then each entry renders as inert text, so the
- * footer never contains a broken or invented outbound link.
+ * Profiles render as links only when a real URL is configured in
+ * `src/data/site.ts`. Entries without a confirmed URL render as inert text, so
+ * the footer never contains a broken or invented outbound link.
  */
 import { SITE_NAME, SOCIAL_PROFILES } from '../data/site';
 
@@ -36,6 +36,11 @@ const isLinked = (url: string | null): url is string =>
                   target="_blank"
                 >
                   {profile.label}
+                  {/* Names the destination for anyone who cannot see the
+                      surrounding "Elsewhere" context. */}
+                  {profile.accessibleSuffix && (
+                    <span class="visually-hidden">{profile.accessibleSuffix}</span>
+                  )}
                 </a>
               ) : (
                 /* Not configured yet: render the label as plain text rather
@@ -91,6 +96,16 @@ const isLinked = (url: string | null): url is string =>
   }
 
   .site-footer__link {
+    /* `inline-flex` plus a minimum block size keeps the target at or above the
+       24x24 CSS px that WCAG 2.5.8 requires, even though the visible text is
+       only ~14px tall. Padding also gives the focus ring room to render
+       without being clipped. */
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2rem;
+    padding-inline: var(--space-3xs);
+    margin-inline-start: calc(-1 * var(--space-3xs));
+    border-radius: var(--radius-sm);
     font-size: var(--text-small);
     font-weight: var(--weight-medium);
     text-decoration: none;
@@ -98,11 +113,17 @@ const isLinked = (url: string | null): url is string =>
 
   .site-footer__link:hover {
     text-decoration: underline;
+    background-color: var(--color-surface-hover);
   }
 
   /* Unconfigured profile: dimmed so it reads as "coming soon" without
-   * pretending to be interactive. */
+   * pretending to be interactive. Kept at the same height as the linked
+   * variant so the row does not reflow when a URL is added later. */
   .site-footer__label {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2rem;
+    padding-inline: var(--space-3xs);
     font-size: var(--text-small);
     color: var(--color-text-muted);
   }
