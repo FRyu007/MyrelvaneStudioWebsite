@@ -1,0 +1,133 @@
+---
+/**
+ * One devlog entry in the index list.
+ *
+ * Summary only: date, title, short description, tags and a "Read more" link.
+ * The full body is rendered by the article route, never here, so the index stays
+ * scannable and the post body is not duplicated into the listing page.
+ */
+import type { CollectionEntry } from 'astro:content';
+import { formatDisplayDate, toCalendarDate } from '../lib/dates';
+
+interface Props {
+  entry: CollectionEntry<'devlog'>;
+}
+
+const { entry } = Astro.props;
+
+/** Collection entries are keyed by `id`, which the glob loader sets from the path. */
+const href = `/devlog/${entry.id}`;
+---
+
+<article class="entry">
+  <div class="entry__meta">
+    <time class="entry__date" datetime={toCalendarDate(entry.data.publishDate)}>
+      {formatDisplayDate(entry.data.publishDate)}
+    </time>
+  </div>
+
+  <h2 class="entry__title">
+    <a class="entry__link" href={href}>{entry.data.title}</a>
+  </h2>
+
+  <p class="entry__description">{entry.data.description}</p>
+
+  {
+    entry.data.tags.length > 0 && (
+      <ul class="entry__tags" aria-label="Topics">
+        {entry.data.tags.map((tag) => (
+          <li class="entry__tag">{tag}</li>
+        ))}
+      </ul>
+    )
+  }
+
+  <p class="entry__more">
+    {/* The product name is appended for assistive technology only, so the link
+        text stays a consistent "Read more" while the destination is still
+        identifiable out of context. */}
+    <a class="entry__more-link" href={href}>
+      Read more<span class="visually-hidden"> about {entry.data.title}</span>
+    </a>
+  </p>
+</article>
+
+<style>
+  .entry {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2xs);
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .entry__meta {
+    display: flex;
+    align-items: center;
+  }
+
+  .entry__date {
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * One step below the page `<h1>` so the hierarchy reads h1 > h2 for entries,
+   * and `h2` here is the same tier the rest of the site uses for sections.
+   */
+  .entry__title {
+    font-size: var(--text-subheading);
+    font-weight: var(--weight-semibold);
+  }
+
+  .entry__link {
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  .entry__link:hover {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
+
+  .entry__description {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+    max-width: var(--content-width-prose);
+  }
+
+  .entry__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+    list-style: none;
+    margin: var(--space-3xs) 0 0;
+    padding: 0;
+  }
+
+  /* Quiet outline chips. The topic is legible as text, so the chip shape is
+     decoration rather than the only signal. */
+  .entry__tag {
+    padding: 0.15rem 0.5rem;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-meta);
+    color: var(--color-text-secondary);
+  }
+
+  .entry__more {
+    margin-block-start: var(--space-2xs);
+  }
+
+  .entry__more-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 1.75rem;
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
+  }
+</style>

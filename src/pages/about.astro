@@ -9,6 +9,42 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
 import { PRODUCTS } from '../data/products';
+
+/**
+ * The studio's working principles. Declared as data rather than as six
+ * hand-written blocks so the wording stays parallel and the list can be
+ * reordered without touching markup.
+ *
+ * Each entry is a practice we can actually be held to on a shipped release.
+ * None of them claims staff, location, clients, awards or anything else about
+ * the studio's identity.
+ */
+const VALUES = [
+  {
+    name: 'Practical design',
+    text: 'We build what we needed first. A tool exists here because a real project ran into the problem it solves, not because the idea sounded good.',
+  },
+  {
+    name: 'Lightweight implementation',
+    text: 'Addons stay small and focused. No unnecessary dependencies, no hidden autoloads, and nothing that edits your project unless you ask it to.',
+  },
+  {
+    name: 'Clear documentation',
+    text: 'Every release documents its own integration steps, requirements and limitations, so you can decide whether it fits before you commit to it.',
+  },
+  {
+    name: 'Accessibility',
+    text: 'Keyboard operation, visible focus, sufficient contrast and text that survives without colour are part of the work, not a later pass.',
+  },
+  {
+    name: 'Performance',
+    text: 'Fast to load and light on resources. This site is static HTML with no tracking, no analytics and no external requests.',
+  },
+  {
+    name: 'Sustainable development',
+    text: 'Small, steady releases at a pace one person can sustain, rather than long silences followed by a launch that consumes everything.',
+  },
+] as const;
 ---
 
 <BaseLayout
@@ -40,6 +76,21 @@ import { PRODUCTS } from '../data/products';
           We build with Godot and keep our releases small and well documented.
           We would rather publish something that holds up than something new.
         </p>
+      </div>
+
+      <div class="values">
+        <h2 class="values__title">What we value</h2>
+
+        <div class="values__grid">
+          {
+            VALUES.map((value) => (
+              <div class="value">
+                <h3 class="value__name">{value.name}</h3>
+                <p class="value__text">{value.text}</p>
+              </div>
+            ))
+          }
+        </div>
       </div>
 
       <div class="facts">
@@ -75,6 +126,46 @@ import { PRODUCTS } from '../data/products';
     gap: var(--space-sm);
     margin-block-start: var(--space-lg);
     max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .values {
+    margin-block-start: var(--space-lg);
+  }
+
+  .values__title {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    margin-block-end: var(--space-md);
+  }
+
+  .values__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-md);
+  }
+
+  .value {
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .value__name {
+    /* One step below the `<h2>` that introduces the group. */
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+    margin-block-end: var(--space-2xs);
+  }
+
+  .value__text {
+    font-size: var(--text-small);
     color: var(--color-text-secondary);
     line-height: var(--leading-relaxed);
   }

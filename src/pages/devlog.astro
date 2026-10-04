@@ -1,35 +1,50 @@
 ---
 /**
- * Devlog — clean empty state, prepared for real posts later.
+ * Devlog — chronological index of published posts.
  *
- * No posts are invented. When devlog entries are actually written, they belong
- * in a content collection with a date and body rather than in this template;
- * see the "Future sections" section of the README for the intended shape.
+ * Entries come from the `devlog` content collection, newest first. Drafts are
+ * filtered out here and generate no route, so an unpublished post cannot be
+ * reached by guessing its URL.
  */
+import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
+import DevlogCard from '../components/DevlogCard.astro';
+
+const posts = (await getCollection('devlog', ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.publishDate.getTime() - a.data.publishDate.getTime(),
+);
 ---
 
 <BaseLayout
   title="Devlog"
-  description="Development notes, releases, and studio updates from Myrelvane Studio."
+  description="Development notes, releases and studio updates from Myrelvane Studio."
 >
   <section class="page-section">
     <div class="container container--narrow">
       <PageHeader
         eyebrow="Devlog"
         title="Devlog"
-        description="Development notes, releases, and studio updates."
+        description="Development notes, releases and studio updates."
       />
 
-      <div class="empty">
-        <p class="empty__label">No posts yet</p>
-        <p class="empty__text">
-          Development notes and release updates will appear here. Nothing has
-          been published so far, and we would rather leave this empty than pad
-          it with placeholder entries.
-        </p>
-      </div>
+      {
+        posts.length > 0 ? (
+          <div class="entries">
+            {posts.map((post) => (
+              <DevlogCard entry={post} />
+            ))}
+          </div>
+        ) : (
+          <div class="empty">
+            <p class="empty__label">No posts yet</p>
+            <p class="empty__text">
+              Nothing has been published so far, and we would rather leave this
+              empty than pad it with placeholder entries.
+            </p>
+          </div>
+        )
+      }
     </div>
   </section>
 </BaseLayout>
@@ -37,6 +52,13 @@ import PageHeader from '../components/PageHeader.astro';
 <style>
   .page-section {
     padding-block-end: var(--section-padding-block);
+  }
+
+  .entries {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    margin-block-start: var(--space-lg);
   }
 
   .empty {

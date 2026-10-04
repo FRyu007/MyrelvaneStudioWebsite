@@ -1,0 +1,92 @@
+---
+/**
+ * 404 — branded not-found page.
+ *
+ * Static and hand-authored rather than generated at runtime, so the hosting
+ * layer only has to serve the file. It carries the studio's own chrome and
+ * offers the two destinations that are actually useful from a dead link: the
+ * home page and the released tool catalogue.
+ *
+ * Marked `noindex` so a 404 is never indexed as if it were real content.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Page not found"
+  description="That page does not exist on the Myrelvane Studio site."
+  noindex
+>
+  <section class="notfound">
+    <div class="container container--narrow notfound__inner">
+      <p class="eyebrow">Error 404</p>
+      <h1 class="page-title">Page not found</h1>
+
+      <p class="notfound__text">
+        The page you asked for is not here. It may have been moved, or the link
+        that brought you here may be out of date.
+      </p>
+
+      <div class="notfound__actions">
+        <a class="button button--primary" href="/">Return Home</a>
+        <a class="button button--secondary" href="/tools">Developer Tools</a>
+      </div>
+
+      <p class="notfound__aside">
+        You may also find our
+        <a href="/devlog">Devlog</a> and
+        <a href="/support">Support</a> pages useful.
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .notfound {
+    display: flex;
+    align-items: center;
+    /* `min-height` keeps the two actions clear of the footer on a tall screen
+       while still letting the block grow naturally on a short one. */
+    min-height: 60vh;
+    padding-block: var(--section-padding-block);
+  }
+
+  .notfound__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-sm);
+  }
+
+  .notfound__text {
+    max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .notfound__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-2xs);
+  }
+
+  .notfound__aside {
+    margin-block-start: var(--space-2xs);
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+  }
+
+  /* Stack the actions and keep both at a comfortable touch height on phones. */
+  @media (max-width: 40em) {
+    .notfound__actions {
+      inline-size: 100%;
+      flex-direction: column;
+    }
+
+    .notfound__actions .button {
+      inline-size: 100%;
+      min-block-size: 2.75rem;
+    }
+  }
+</style>

@@ -30,9 +30,40 @@ interface Props {
   description?: string;
   /** Set on the home page so the title is not suffixed with the studio name. */
   isHome?: boolean;
+  /**
+   * Open Graph type. Pages that are an article — the devlog posts — pass
+   * `article` so a share preview is labelled as a post rather than a page.
+   */
+  ogType?: 'website' | 'article';
+  /**
+   * Open Graph title. Defaults to the document title. Separable because a share
+   * card often reads better without the `| Myrelvane Studio` suffix.
+   */
+  ogTitle?: string;
+  /** Open Graph description. Defaults to the meta description. */
+  ogDescription?: string;
+  /** Publication date. Emits `article:published_time`; omit for non-articles. */
+  publishedTime?: Date;
+  /** Edit date. Emits `article:modified_time`; omit when a post is unchanged. */
+  updatedTime?: Date;
+  /**
+   * Emit a `noindex, nofollow` robots directive. Set on error routes so a 404
+   * is never indexed as if it were real content.
+   */
+  noindex?: boolean;
 }
 
-const { title, description = SITE_DESCRIPTION, isHome = false } = Astro.props;
+const {
+  title,
+  description = SITE_DESCRIPTION,
+  isHome = false,
+  ogType = 'website',
+  ogTitle,
+  ogDescription,
+  publishedTime,
+  updatedTime,
+  noindex = false,
+} = Astro.props;
 
 const documentTitle =
   title === undefined
@@ -41,16 +72,21 @@ const documentTitle =
       ? title
       : `${title} | ${SITE_NAME}`;
 
+const socialTitle = ogTitle ?? documentTitle;
+const socialDescription = ogDescription ?? description;
+
 /**
  * Absolute origin for canonical/OG URLs, or an empty string when no domain is
  * configured yet. Structured so Phase 1 only has to set `site` in
  * `astro.config.mjs` — no template changes required.
+ *
+ * Nothing absolute is emitted while this is empty, so the site can never ship a
+ * canonical or `og:url` pointing at a domain the studio does not own.
  */
 const configuredOrigin = Astro.site?.origin ?? SITE_URL;
 
-const canonicalUrl =
-  configuredOrigin && !isHome ? new URL(Astro.url.pathname, configuredOrigin) : null;
-const ogUrl = configuredOrigin ? new URL(Astro.url.pathname, configuredOrigin) : null;
+const canonicalUrl = configuredOrigin ? new URL(Astro.url.pathname, configuredOrigin) : null;
+const ogUrl = canonicalUrl;
 ---
 
 <!doctype html>
@@ -62,19 +98,35 @@ const ogUrl = configuredOrigin ? new URL(Astro.url.pathname, configuredOrigin) :
 
     <title>{documentTitle}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
 
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
 
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content={SITE_NAME} />
-    <meta property="og:title" content={documentTitle} />
-    <meta property="og:description" content={description} />
+    <meta property="og:title" content={socialTitle} />
+    <meta property="og:description" content={socialDescription} />
     <meta property="og:locale" content="en" />
     {ogUrl && <meta property="og:url" content={ogUrl} />}
 
+    {/*
+      Article metadata, emitted only for `ogType="article"`. No `article:author`
+      or `article:section` is invented: the studio does not publish an author
+      identity or a post taxonomy beyond the tags shown on the page.
+    */}
+    {ogType === 'article' && publishedTime && (
+      <meta
+        property="article:published_time"
+        content={publishedTime.toISOString()}
+      />
+    )}
+    {ogType === 'article' && updatedTime && (
+      <meta property="article:modified_time" content={updatedTime.toISOString()} />
+    )}
+
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={documentTitle} />
-    <meta name="twitter:description" content={description} />
+    <meta name="twitter:title" content={socialTitle} />
+    <meta name="twitter:description" content={socialDescription} />
 
     {/*
       SVG favicon only. The bundled `favicon.ico` was the default Astro logo and

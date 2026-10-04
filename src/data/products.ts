@@ -88,11 +88,21 @@ export const PRODUCTS: readonly Product[] = [
     availability: 'available',
     storeUrl: 'https://myrelvanestudio.itch.io/myrelvane-lan-lobby-kit',
     storeLabel: 'itch.io',
-    // No authentic screenshot of the released v1.0.0 UI exists. The only
-    // captures in the workspace are Phase 4B, which predates the Phase 4C
-    // lobby-state, hierarchy and motion rework shipped in 1.0.0, so using one
-    // would misrepresent the product. A designed text panel is used instead.
-    image: null,
+    // Authentic capture of the released v1.0.0 UI, rendered read-only from the
+    // tagged release commit: a real four-process host lobby with every player
+    // ready and Start lit as the single accent action. Source hash, capture
+    // method and the exact transformations are recorded in
+    // docs/product-screenshots.md.
+    image: {
+      src: '/assets/tools/lan-lobby-kit-1080.webp',
+      srcset:
+        '/assets/tools/lan-lobby-kit-640.webp 640w, /assets/tools/lan-lobby-kit-1080.webp 1080w',
+      alt: 'The Myrelvane LAN Lobby Kit host view, showing a four-player lobby with every player marked ready and the Start control lit as the single highlighted action, in the kit’s dark navy interface.',
+      width: 1080,
+      height: 608,
+    },
+    // Retained as a graceful fallback: the card only reaches for this note when
+    // `image` is null, which is no longer the case.
     textPanelNote:
       'Lobby flow: host a session, share an address, fill the roster, then start.',
   },

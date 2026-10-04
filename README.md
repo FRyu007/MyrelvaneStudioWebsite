@@ -8,54 +8,81 @@ Workers Static Assets**. No server runtime, no database, no auth.
 
 ---
 
-## Status: Phase 1 — Brand and real homepage
+## Status: Phase 2 — Public content complete
 
-The site now has a real public front page. It is **built and validated but not
+Every page now carries real content. The site is **built and validated but not
 deployed** — there is no Cloudflare account, no domain, and no GitHub remote.
 
-What Phase 1 added:
+What Phase 2 added on top of the Phase 1 shell:
 
-- A real homepage: hero, featured tools, and teasers for Games, Devlog and
-  Support
-- The studio wordmark and a Myrelvane-branded favicon, replacing the default
-  Astro branding
-- A centralised product catalogue (`src/data/products.ts`) describing the two
-  publicly released tools, rendered on both the homepage and `/tools` so the
-  two can never disagree
-- An authentic product screenshot for Myrelvane Game Settings Kit, cropped and
-  compressed from the project's own release-review evidence
-- Real About, Games, Support and Devlog pages
+- **An authentic screenshot for Myrelvane LAN Lobby Kit.** No capture of the
+  released UI existed anywhere, so one was produced by rendering the **v1.0.0
+  release itself** read-only (one host plus three client processes over a real
+  host-authoritative lobby) and taking the framebuffer directly. The repository
+  was not modified. Provenance, source hash and transformations are recorded in
+  [`docs/product-screenshots.md`](docs/product-screenshots.md). Both released
+  tools now use a real screenshot, and the text-panel fallback remains in the
+  code for any future product without one.
+- **Game Settings Kit screenshot provenance** — the Phase 1 image is documented
+  with the same rigour: read-only source path, verified SHA-256, and an exact
+  statement of what was and was not done to it.
+- **A devlog built on a real content collection.** `src/content.config.ts`
+  defines a `devlog` collection loaded with the `glob` loader, and the first
+  real post is authored as Markdown at
+  `src/content/devlog/game-settings-kit-1-0-1.md`. `/devlog` lists it and
+  `/devlog/[slug]` renders it.
+- **About** gained an explicit values section: practical design, lightweight
+  implementation, clear documentation, accessibility, performance and
+  sustainable development.
+- **A branded 404** at `/404` with "Page not found", "Return Home" and
+  "Developer Tools", marked `noindex`.
+- **`robots.txt`** allowing all crawlers, with no `Sitemap` line because that
+  needs an absolute URL and no domain is owned yet.
+- **Reusable SEO.** `BaseLayout` now takes an Open Graph type, separate social
+  title/description, article publication metadata and a `noindex` switch, so a
+  post and an error page are described correctly from one place.
 
-**Still not true:** no X account, no games announced, no devlog posts, no
-support or payment options. Those are stated plainly on the site rather than
-filled with placeholders.
+**Still not true, and said plainly on the site:** no X account (renders as inert
+text, never a link), no games announced, no support or payment options. Games
+remain "in development" with no titles. Support options are "coming soon" with no
+payment provider connected.
 
 The itch.io store links are live: the official studio page in the footer, and a
 per-tool "View on itch.io" CTA on both released products on the homepage and
-`/tools`.
+`/tools`. The devlog post closes with the same centralised product link.
 
 ### Public-content policy
 
 This site is public-facing. Only information already intended to be public
-belongs in `src/data/` or in page copy. Never add internal roadmap items,
-financial targets, hardware notes, repository paths, unpublished milestones, or
-AI/coding workflow details. Automated checks in CI should enforce this — see
-[Validation](#validation).
+belongs in `src/data/`, in `src/content/`, or in page copy. Never add internal
+roadmap items, financial targets, hardware notes, repository paths, unpublished
+milestones, or AI/coding workflow details. Automated checks should enforce this
+— see [Validation](#validation).
+
+Provenance that names internal paths stays in `docs/` and in `review/`, both of
+which are kept out of the built site or out of git. Nothing under `public/` or in
+rendered HTML may contain a machine path, a workspace name, or an unpublished
+title.
 
 ### Screenshots must be authentic
 
 Only real product screenshots may be published, and every one must be recorded
 in [`docs/product-screenshots.md`](docs/product-screenshots.md) with its source
-path and the exact transformations applied. A tool with no authentic capture of
-its **released** build gets a designed text panel instead of an image — never a
-fabricated, reconstructed or superseded capture. The LAN Lobby Kit is currently
-in that state; the reasoning is documented.
+and the exact transformations applied. A tool with no authentic capture of its
+**released** build gets a designed text panel instead of an image — never a
+fabricated, reconstructed or superseded capture.
+
+Both released tools now have authentic captures of their released builds, taken
+by rendering the release rather than by reusing an older development snapshot. A
+superseded capture is not a substitute: an earlier draft of this site carried no
+LAN Lobby image precisely because the only captures available predated the
+shipped UI.
 
 ## Stack
 
 | Concern | Choice | Why |
 | --- | --- | --- |
-| Framework | Astro 7 (static output) | Ships zero JS by default; content collections later |
+| Framework | Astro 7 (static output) | Ships zero JS by default; content collections for authored posts |
 | Language | TypeScript (`astro/tsconfigs/strict`) | Type safety across components and data |
 | Styling | Plain CSS + custom properties | No framework, no build step, full design control |
 | Client JS | One small inline script (mobile nav toggle only) | Everything else is static HTML |
@@ -99,14 +126,19 @@ Run `npm run check` before committing — it is the project's type gate.
 │  └─ product-screenshots.md   # Provenance for every published image
 ├─ public/
 │  ├─ assets/tools/            # Optimised product screenshots (WebP)
-│  └─ favicon.svg              # Myrelvane mark
+│  ├─ favicon.svg              # Myrelvane mark
+│  └─ robots.txt               # Allow-all; no Sitemap until a domain exists
 ├─ review/                     # Local validation screenshots (gitignored)
 ├─ src/
 │  ├─ components/              # SiteHeader, SiteFooter, PageHeader,
-│  │                           #   ProductCard, SectionHead│  ├─ layouts/                 # BaseLayout — the one global document shell
-│  ├─ pages/                   # File-based routes
-│  ├─ styles/                  # tokens.css (variables) + global.css (reset + primitives)
-│  └─ data/                    # site.ts, navigation.ts, products.ts
+│  │                           #   ProductCard, SectionHead, DevlogCard
+│  ├─ content/devlog/          # Devlog posts as Markdown + frontmatter
+│  ├─ content.config.ts        # Content-collection schemas (Astro 7 API)
+│  ├─ data/                    # site.ts, navigation.ts, products.ts
+│  ├─ layouts/                 # BaseLayout — the one global document shell
+│  ├─ lib/                     # dates.ts — UTC-pinned formatting helpers
+│  ├─ pages/                   # File-based routes, incl. devlog/[slug]
+│  └─ styles/                  # tokens.css (variables) + global.css (reset + primitives)
 ├─ astro.config.mjs
 ├─ wrangler.jsonc
 ├─ package.json
@@ -128,13 +160,42 @@ publicly. Provenance notes belong in `docs/`.
 | `/` | Home |
 | `/games` | Games |
 | `/tools` | Developer Tools |
-| `/devlog` | Devlog |
+| `/devlog` | Devlog index |
+| `/devlog/[slug]` | A single devlog post |
 | `/support` | Support Myrelvane |
 | `/about` | About |
+| `/404` | Not found (`404.html`, `noindex`) |
 
 Navigation is driven by `src/data/navigation.ts`. Adding a route means adding
 one entry there and one file in `src/pages/` — the header, mobile menu, and
-active-state highlighting all follow automatically.
+active-state highlighting all follow automatically. Devlog posts are the
+exception: they need no navigation entry, because the index lists them.
+
+### Devlog content architecture
+
+The devlog is the one place a content collection earns its keep, because posts
+are authored prose with a date and a body rather than structured data.
+
+- **`src/content.config.ts`** declares the `devlog` collection. This is the
+  Astro 7 layout — collections live in `src/content.config.ts` and each one needs
+  an explicit `loader`; the older `src/content/config.ts` location is now an
+  error. Entries are read from `src/content/devlog/**/*.md` with the `glob`
+  loader from `astro/loaders`.
+- **`z` is imported from `astro/zod`**, not from `astro:content`. Astro 7.3.5
+  deprecates the `astro:content` re-export and removes it in Astro 8; most older
+  tutorials still show the deprecated form.
+- **Schema:** `title`, `description`, `publishDate` (coerced to a real `Date`),
+  optional `updatedDate`, `tags`, optional `productId`, and `draft` (default
+  `false`).
+- **Routes:** `/devlog` reads the collection and sorts newest-first; the
+  article route's `getStaticPaths` enumerates it, so **drafts generate no route
+  at all** and cannot be reached by guessing a URL.
+- **`productId`** resolves against `src/data/products.ts` so the closing store
+  link comes from the centralised catalogue. The official itch.io URL is never
+  written into Markdown or repeated in a template.
+- **Dates are formatted in UTC** via `src/lib/dates.ts`. Frontmatter dates are
+  UTC midnight; formatting them in a local timezone would show the previous day
+  for anyone west of UTC.
 
 ## Styling system
 
@@ -242,16 +303,65 @@ Three suites are run against a local `astro preview` build:
 Screenshots land in `review/` (gitignored) and are regenerated on demand.
 `npm run check` plus `npm run build` remain the type and build gates.
 
+### Phase 2 validation run
+
+Phase 2 was validated in a real browser against the built `dist/`, served
+statically and driven with `playwright-core` pointing at the installed Brave via
+`executablePath`. `playwright-core` is deliberately used over `playwright` so no
+browser is ever downloaded, and it is **not** a project dependency — the site
+itself ships no JavaScript and needs none.
+
+Twelve captures were written to `review/phase2/`: home at 1920x1080, 1280x720,
+960x540 and 390x844; the open mobile menu; tools at 1280x720 and 390x844; the
+devlog index and the devlog post; about; support at 390x844; and the 404.
+
+Automated assertions covered horizontal overflow, internal clipping, card
+geometry (equal height in a multi-column grid, 16:9 media boxes, CTA size),
+image aspect ratio against the intrinsic ratio, navigation and `aria-current`,
+mobile menu state, footer contents, control target sizes, and focus visibility.
+All valid routes returned zero console errors and zero failed requests.
+
+The mobile-menu capture follows one rule precisely: `window.scrollTo(0, 0)`, then
+**assert `window.scrollY === 0`**, and only then open the menu — so the capture
+cannot silently show a half-scrolled page. The scroll position is asserted again
+after opening, since opening must not shift it.
+
+**These are automated checks, not human visual approval.** They prove geometry,
+overflow, semantics and loading; nobody has looked at the pages and judged the
+design. A human pass is still required before publishing.
+
 ## SEO
 
 `BaseLayout.astro` centralises metadata: `lang="en"`, a site-wide title and
 description default, Open Graph and Twitter tags, and a `head` slot for
-page-specific additions.
+page-specific additions. One layout describes every route, so a new page cannot
+forget its tags.
+
+The props are reusable rather than hardcoded:
+
+| Prop | Effect |
+| --- | --- |
+| `title` | Document title; suffixed `\| Myrelvane Studio` unless `isHome` |
+| `description` | Meta description, and the fallback social description |
+| `ogTitle` / `ogDescription` | Override the social copy, which often reads better without the title suffix |
+| `ogType` | `website` by default; `article` for a devlog post |
+| `publishedTime` / `updatedTime` | Emit `article:published_time` / `article:modified_time` |
+| `noindex` | Emit `noindex, nofollow` — used by the 404 |
+
+A devlog post therefore ships as a real article preview: `og:type=article` with
+its publication date, while the 404 asks not to be indexed. No `article:author`
+or `article:section` is invented, because the studio publishes neither.
 
 **No domain is configured yet.** `site` in `astro.config.mjs` is deliberately
 empty, so the canonical and `og:url` tags are *omitted* rather than pointing at
-a URL we do not own. Setting `site` to the real origin in `astro.config.mjs`
-enables them with no template changes.
+a URL we do not own. Nothing absolute is emitted while it is empty. Setting
+`site` to the real origin in `astro.config.mjs` enables them with no template
+changes.
+
+`public/robots.txt` allows all crawlers. It deliberately has **no `Sitemap`
+directive**, because that requires an absolute URL; add it at the same time as
+`site`. There is no `og:image` either, for the same reason — a share image needs
+an absolute URL to be worth anything.
 
 ### Outbound links
 
@@ -309,34 +419,41 @@ The whole site is static HTML plus one stylesheet and one small inline module
 script for the mobile menu. There is **no framework runtime, no external
 JavaScript bundle, and no client hydration**.
 
-Current production build:
+Current production build (8 pages, 16 files):
 
 | Asset | Size |
 | --- | --- |
-| `_astro/*.css` (one stylesheet) | ~11.9 KB |
-| Inline module script | ~0.5 KB |
+| `dist/` total | ~171.6 KB |
+| `_astro/*.css` (one stylesheet) | 11.9 KB |
+| Inline module script (mobile nav, 8 pages) | 476 B each, ~3.8 KB total |
+| External JS files | 0 |
+| `html` (8 pages) | 88.6 KB |
+| `lan-lobby-kit-1080.webp` | 26.2 KB |
+| `lan-lobby-kit-640.webp` | 12.0 KB |
 | `game-settings-kit-1080.webp` | 22.3 KB |
 | `game-settings-kit-640.webp` | 11.1 KB |
 | `favicon.svg` | 0.7 KB |
 
-Total shipped payload is roughly 45 KB. No analytics, no trackers, no cookies,
-and therefore no cookie banner. Images are `loading="lazy"` and carry explicit
-dimensions.
+Zero external resource requests: no webfonts (system stack), no CDN, no
+analytics, no trackers, no cookies and therefore no cookie banner. Zero
+framework hydration — Astro inlines the only script because it is under the
+inlining threshold, so there is no separate JS file to download. Images are
+`loading="lazy"` and carry explicit dimensions.
 
 ## Future sections
 
-Planned, in rough priority order:
+Phase 2 is complete. Remaining work, in rough priority order:
 
-1. **X account** — supply the real handle; it stays unset until then
-2. **Devlog content collection** — real posts as Markdown with dates; this is
-   the case where a content collection earns its keep
-3. **Authentic LAN Lobby screenshot** — capture the released v1.0.0 UI and
-   replace the text panel
-4. **Games content** — only once something is genuinely ready to announce
+1. **Domain and deployment** — buy a domain, set `site` in `astro.config.mjs`,
+   add the `Sitemap` line to `robots.txt` and an `og:image`, then the first real
+   deployment
+2. **X account** — supply the real handle; it stays unset until then
+3. **Games content** — only once something is genuinely ready to announce
+4. **More devlog posts** — the collection is ready; add Markdown files
 5. **Open Graph image** — a real share card, once the domain exists
-6. **Domain and deployment** — buy a domain, set `site`, add `sitemap.xml` and
-   `robots.txt`, then the first deployment
-7. **Optional** — webfont, dark/light toggle, localisation
+6. **`sitemap.xml`** — generated from the collection, once the domain exists
+7. **`LICENSE`** — not yet declared; add before publishing
+8. **Optional** — webfont, dark/light toggle, localisation
 
 ## License
 

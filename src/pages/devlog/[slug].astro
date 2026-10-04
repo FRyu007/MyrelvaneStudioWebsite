@@ -1,0 +1,249 @@
+---
+/**
+ * Devlog article route.
+ *
+ * `getStaticPaths` enumerates the collection, so every post gets its own static
+ * page and drafts generate no route at all. Markdown is rendered through
+ * `render()` from `astro:content`, which is the Astro 7 content-layer API.
+ *
+ * The closing store link is resolved from `src/data/products.ts` via the post's
+ * `productId`, so the official itch.io URL is declared once and never written
+ * into Markdown or repeated in this template.
+ */
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { PRODUCTS } from '../../data/products';
+import { formatDisplayDate, toCalendarDate } from '../../lib/dates';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('devlog', ({ data }) => !data.draft);
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+
+const product = post.data.productId
+  ? PRODUCTS.find((candidate) => candidate.id === post.data.productId)
+  : undefined;
+
+// Only link when the catalogue actually holds a confirmed URL; otherwise the CTA
+// degrades to plain text rather than pointing somewhere unverified.
+const storeHref =
+  product && typeof product.storeUrl === 'string' && product.storeUrl.length > 0
+    ? product.storeUrl
+    : null;
+---
+
+<BaseLayout
+  title={post.data.title}
+  description={post.data.description}
+  ogType="article"
+  ogTitle={post.data.title}
+  ogDescription={post.data.description}
+  publishedTime={post.data.publishDate}
+  updatedTime={post.data.updatedDate}
+>
+  <article class="post">
+    <header class="post__header">
+      <p class="eyebrow">Devlog</p>
+      <h1 class="page-title post__title">{post.data.title}</h1>
+
+      <div class="post__meta">
+        <time datetime={toCalendarDate(post.data.publishDate)}>
+          {formatDisplayDate(post.data.publishDate)}
+        </time>
+        {
+          post.data.updatedDate && (
+            <span class="post__updated">
+              Updated{' '}
+              <time datetime={toCalendarDate(post.data.updatedDate)}>
+                {formatDisplayDate(post.data.updatedDate)}
+              </time>
+            </span>
+          )
+        }
+      </div>
+
+      {
+        post.data.tags.length > 0 && (
+          <ul class="post__tags" aria-label="Topics">
+            {post.data.tags.map((tag) => (
+              <li class="post__tag">{tag}</li>
+            ))}
+          </ul>
+        )
+      }
+    </header>
+
+    {/*
+      Markdown output is not scoped by Astro's style transform, so the prose
+      rules below are declared `:global()` to reach the rendered elements.
+    */}
+    <div class="post__body prose">
+      <Content />
+    </div>
+
+    {
+      storeHref && product && (
+        <footer class="post__cta">
+          <p class="post__cta-text">
+            {product.name}
+            {product.version && ` v${product.version}`} is available on {product.storeLabel}.
+          </p>
+          <a
+            class="button button--primary"
+            href={storeHref}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            View on {product.storeLabel}
+            <span class="visually-hidden"> — {product.name}</span>
+          </a>
+        </footer>
+      )
+    }
+
+    <nav class="post__back" aria-label="Devlog">
+      <a class="post__back-link" href="/devlog">&larr; All devlog posts</a>
+    </nav>
+  </article>
+</BaseLayout>
+
+<style>
+  .post {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    max-width: var(--content-width-prose);
+    padding-block: var(--section-padding-block) var(--section-padding-block);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+  }
+
+  .post__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  .post__title {
+    /* A post title is already long; cap it below the page-title tier so it does
+       not dominate the viewport on a 390px screen. */
+    font-size: var(--text-title);
+  }
+
+  .post__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs) var(--space-sm);
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .post__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .post__tag {
+    padding: 0.15rem 0.5rem;
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-meta);
+    color: var(--color-text-secondary);
+  }
+
+  .post__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  /*
+   * Rendered Markdown. `h2` is the post's first level below the `<h1>`, so the
+   * document keeps a single, unbroken heading order.
+   */
+  .post__body :global(h2) {
+    margin-block-start: var(--space-md);
+    font-size: var(--text-heading);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+    text-wrap: balance;
+  }
+
+  .post__body :global(p) {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .post__body :global(ul),
+  .post__body :global(ol) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    margin-block: 0;
+    padding-inline-start: var(--space-md);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .post__body :global(strong) {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+  }
+
+  .post__body :global(code) {
+    padding: 0.1rem 0.3rem;
+    background-color: var(--color-surface-raised);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--color-text);
+  }
+
+  .post__cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm) var(--space-md);
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    /* Left accent rule marks the closing call to action. */
+    border-inline-start: 3px solid var(--color-accent);
+    border-radius: var(--radius-md);
+  }
+
+  .post__cta-text {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-snug);
+  }
+
+  .post__back {
+    padding-block-start: var(--space-2xs);
+  }
+
+  .post__back-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 1.75rem;
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
+  }
+
+  /* Touch target for the closing CTA and the back link. */
+  @media (max-width: 40em) {
+    .post__cta .button {
+      inline-size: 100%;
+      min-block-size: 2.75rem;
+    }
+  }
+</style>
