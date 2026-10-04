@@ -78,6 +78,15 @@ superseded capture is not a substitute: an earlier draft of this site carried no
 LAN Lobby image precisely because the only captures available predated the
 shipped UI.
 
+### Brand assets must be owned too
+
+The same rule applies to the brand marks, and it was audited before publication.
+The favicon shipped by the Astro scaffold was third-party artwork; it was
+replaced by an original mark drawn from this project's own tokens. The full
+finding, including the basis for ownership, is in
+[`docs/brand-assets.md`](docs/brand-assets.md). Re-run that audit if the mark is
+ever replaced or a second brand asset is added.
+
 ## Stack
 
 | Concern | Choice | Why |
@@ -123,7 +132,8 @@ Run `npm run check` before committing — it is the project's type gate.
 ```
 .
 ├─ docs/
-│  └─ product-screenshots.md   # Provenance for every published image
+│  ├─ brand-assets.md           # Provenance for every published brand mark
+│  └─ product-screenshots.md    # Provenance for every published image
 ├─ public/
 │  ├─ assets/tools/            # Optimised product screenshots (WebP)
 │  ├─ favicon.svg              # Myrelvane mark
