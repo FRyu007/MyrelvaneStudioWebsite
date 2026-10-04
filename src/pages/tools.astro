@@ -1,21 +1,46 @@
 ---
+/**
+ * Developer Tools — the full released catalogue.
+ *
+ * Renders the same `PRODUCTS` data as the homepage, so the two pages cannot
+ * drift apart.
+ */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
-import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { PRODUCTS } from '../data/products';
 ---
 
 <BaseLayout
   title="Developer Tools"
-  description="Reusable Godot development tools built from our own production needs."
+  description="Reusable Godot developer tools from Myrelvane Studio, built from our own production needs."
 >
   <section class="page-section">
     <div class="container">
       <PageHeader
         eyebrow="Developer Tools"
         title="Developer Tools"
-        description="Reusable Godot development tools built from our own production needs."
+        description="Reusable Godot developer tools built from our own production needs."
       />
-      <PlaceholderPanel summary="Each tool will be listed here with what it does, which Godot version it targets, and where to download it." />
+
+      {/*
+        The product cards render `<h3>`, so an `<h2>` is required here to keep
+        the heading order h1 > h2 > h3 rather than skipping a level.
+      */}
+      <h2 class="list-heading">Released tools</h2>
+
+      <div class="tool-grid">
+        {PRODUCTS.map((product) => <ProductCard product={product} />)}
+      </div>
+
+      <h2 class="notes-heading">Using the tools</h2>
+
+      <p class="page-note">
+        Both tools are built for Godot 4 and ship as drop-in addons. Each one
+        documents its own integration steps and renderer limitations, and
+        neither installs an autoload or modifies your project without being
+        asked to.
+      </p>
     </div>
   </section>
 </BaseLayout>
@@ -23,5 +48,38 @@ import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 <style>
   .page-section {
     padding-block-end: var(--section-padding-block);
+  }
+
+  .list-heading {
+    margin-block-start: var(--space-lg);
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: var(--space-md);
+    margin-block-start: var(--space-md);
+  }
+
+  .notes-heading {
+    margin-block-start: var(--space-xl);
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .page-note {
+    margin-block-start: var(--space-xs);
+    max-width: var(--content-width-prose);
+    font-size: var(--text-small);
+    color: var(--color-text-muted);
+    line-height: var(--leading-relaxed);
   }
 </style>

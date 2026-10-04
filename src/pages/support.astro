@@ -1,21 +1,53 @@
 ---
+/**
+ * Support — explains the intent without taking a payment.
+ *
+ * Deliberately contains no payment provider, no tier table, no recurring
+ * membership, no financial information request, and no tax-deductibility
+ * claim. Support is not live yet, and the page says so plainly.
+ */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
-import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 ---
 
 <BaseLayout
   title="Support Myrelvane"
-  description="Optional ways to support future Myrelvane Studio projects."
+  description="Optional ways to support future Myrelvane Studio projects. Support options coming soon."
 >
   <section class="page-section">
-    <div class="container">
+    <div class="container container--narrow">
       <PageHeader
         eyebrow="Support"
         title="Support Myrelvane"
         description="Optional ways to support future Myrelvane Studio projects."
       />
-      <PlaceholderPanel summary="Support options will be listed here once they exist. No payment or donation provider has been set up, so there is nothing to choose from yet." />
+
+      <div class="prose-block">
+        <p>
+          Myrelvane Studio is an independent studio. Support is entirely
+          optional and never affects what we make or what we charge for it.
+        </p>
+        <p>
+          If you would like to help, it goes directly toward the practical costs
+          of making independent games and tools: development time, art and audio
+          assets, testing across real hardware, hosting and build services,
+          publishing, and the store fees on future releases.
+        </p>
+        <p>
+          We would rather keep the list short and honest than present a wall of
+          options, so there will be a small number of clear choices rather than
+          tiers or a subscription.
+        </p>
+      </div>
+
+      <div class="status">
+        <p class="status__label">Support options coming soon.</p>
+        <p class="status__text">
+          No payment provider is connected and nothing on this page can take a
+          payment. When support opens, it will be announced here and in the
+          <a href="/devlog">Devlog</a>.
+        </p>
+      </div>
     </div>
   </section>
 </BaseLayout>
@@ -23,5 +55,42 @@ import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 <style>
   .page-section {
     padding-block-end: var(--section-padding-block);
+  }
+
+  .prose-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-lg);
+    max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .status {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    margin-block-start: var(--space-lg);
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    /* Left accent rule marks this as a status block. The label text carries
+       the meaning, so the rule is not the only signal. */
+    border-inline-start: 3px solid var(--color-accent);
+    border-radius: var(--radius-md);
+  }
+
+  .status__label {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text);
+  }
+
+  .status__text {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
   }
 </style>

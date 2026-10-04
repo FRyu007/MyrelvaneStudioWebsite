@@ -1,21 +1,42 @@
 ---
+/**
+ * Games — intentionally restrained.
+ *
+ * No titles, no internal project names, no milestones. Only the truthful
+ * public position: games are in development and nothing is announced yet.
+ */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
-import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 ---
 
 <BaseLayout
   title="Games"
-  description="Original games from Myrelvane Studio."
+  description="Games from Myrelvane Studio are currently in development."
 >
   <section class="page-section">
-    <div class="container">
+    <div class="container container--narrow">
       <PageHeader
         eyebrow="Games"
         title="Games"
-        description="Original games from Myrelvane Studio."
+        description="Games from Myrelvane Studio are currently in development."
       />
-      <PlaceholderPanel summary="Game announcements, screenshots and release details will appear here once there is something to announce." />
+
+      <div class="notice">
+        <p class="notice__text">
+          We are working on original titles now. More details will be shared
+          when they are ready.
+        </p>
+        <p class="notice__aside">
+          We would rather show finished work than announce plans, so there is
+          nothing to list here yet.
+        </p>
+      </div>
+
+      <p class="page-note">
+        In the meantime, our released work is in
+        <a href="/tools">Developer Tools</a> — reusable Godot addons built from
+        the same projects.
+      </p>
     </div>
   </section>
 </BaseLayout>
@@ -23,5 +44,34 @@ import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 <style>
   .page-section {
     padding-block-end: var(--section-padding-block);
+  }
+
+  .notice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-lg);
+    padding: var(--space-lg);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .notice__text {
+    font-size: var(--text-subheading);
+    line-height: var(--leading-relaxed);
+    color: var(--color-text);
+    text-wrap: balance;
+  }
+
+  .notice__aside {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .page-note {
+    margin-block-start: var(--space-md);
+    max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
   }
 </style>

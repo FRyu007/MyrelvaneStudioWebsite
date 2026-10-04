@@ -1,21 +1,65 @@
 ---
+/**
+ * About — concise studio description.
+ *
+ * Deliberately excludes personal identity, location, contact details and any
+ * other private information. Nothing here is published without that being
+ * explicitly approved first.
+ */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
-import PlaceholderPanel from '../components/PlaceholderPanel.astro';
+import { PRODUCTS } from '../data/products';
 ---
 
 <BaseLayout
   title="About"
-  description="About Myrelvane Studio and what we build."
+  description="Myrelvane Studio is an independent game studio focused on original games and reusable developer tools."
 >
   <section class="page-section">
-    <div class="container">
+    <div class="container container--narrow">
       <PageHeader
         eyebrow="About"
-        title="About"
-        description="About Myrelvane Studio and what we build."
+        title="About Myrelvane Studio"
+        description="An independent game studio focused on original games and reusable developer tools."
       />
-      <PlaceholderPanel summary="The studio's background, team and current focus will be described here." />
+
+      <div class="prose-block">
+        <p>
+          Myrelvane Studio is an independent game studio focused on creating
+          original games and reusable developer tools.
+        </p>
+        <p>
+          Our tools grow out of practical problems we encounter while building
+          our own projects, then are refined into reusable products for other
+          developers. A settings panel we needed for one game became a toolkit;
+          a lobby layer we wrote for a LAN session became a product. Shipping
+          them to other developers is what turns our own work into something
+          reusable.
+        </p>
+        <p>
+          We build with Godot and keep our releases small and well documented.
+          We would rather publish something that holds up than something new.
+        </p>
+      </div>
+
+      <div class="facts">
+        <h2 class="facts__title">What we have released</h2>
+        <ul class="facts__list">
+          {
+            PRODUCTS.map((product) => (
+              <li class="facts__item">
+                <a class="facts__name" href="/tools">{product.name}</a>
+                <span class="facts__version">
+                  {product.version ? `v${product.version}` : ''}
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="facts__aside">
+          Both are listed on the <a href="/tools">Developer Tools</a> page.
+        </p>
+      </div>
     </div>
   </section>
 </BaseLayout>
@@ -23,5 +67,76 @@ import PlaceholderPanel from '../components/PlaceholderPanel.astro';
 <style>
   .page-section {
     padding-block-end: var(--section-padding-block);
+  }
+
+  .prose-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    margin-block-start: var(--space-lg);
+    max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .facts {
+    margin-block-start: var(--space-lg);
+    padding: var(--space-md);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .facts__title {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    margin-block-end: var(--space-xs);
+  }
+
+  .facts__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .facts__item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2xs) var(--space-sm);
+    padding-block: var(--space-3xs);
+    border-block-end: var(--border-width) solid var(--color-border);
+  }
+
+  .facts__item:last-child {
+    border-block-end: 0;
+  }
+
+  .facts__name {
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+  }
+
+  .facts__name:hover {
+    text-decoration: underline;
+  }
+
+  .facts__version {
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .facts__aside {
+    margin-block-start: var(--space-xs);
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
   }
 </style>

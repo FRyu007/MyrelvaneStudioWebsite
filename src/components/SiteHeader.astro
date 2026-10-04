@@ -96,6 +96,11 @@ const isActive = (href: string): boolean => href === currentPath;
     display: inline-flex;
     align-items: center;
     gap: var(--space-2xs);
+    /* Vertical padding plus `min-block-size` keeps the wordmark a comfortable
+       touch target (WCAG 2.5.8 asks for 24px) without changing its optical
+       position in the bar. */
+    padding-block: var(--space-3xs);
+    min-block-size: 2.75rem;
     color: var(--color-text);
     text-decoration: none;
     font-size: var(--text-brand);

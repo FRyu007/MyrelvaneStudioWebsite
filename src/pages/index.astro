@@ -1,55 +1,189 @@
 ---
 /**
- * Home — Phase 0 placeholder shell.
+ * Home — the studio's public front page.
  *
- * Deliberately contains no project list, no statistics and no testimonials:
- * none of that content exists yet, and inventing it would put untrue claims on
- * a public site.
+ * Content is drawn from `src/data/products.ts` so the featured tools shown
+ * here and on `/tools` can never disagree.
+ *
+ * PUBLIC-CONTENT POLICY: nothing on this page reveals unreleased game titles,
+ * internal milestones, private roadmaps, or workflow details. Games are
+ * referenced only as being in development.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SectionHead from '../components/SectionHead.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { FEATURED_PRODUCTS } from '../data/products';
+import { HOME_TITLE, SITE_DESCRIPTION } from '../data/site';
 ---
 
-<BaseLayout isHome>
+<BaseLayout title={HOME_TITLE} description={SITE_DESCRIPTION} isHome>
+  <!-- ============================================================ HERO -->
   <section class="hero">
     <div class="container">
       <div class="hero__content">
         <p class="eyebrow">Myrelvane Studio</p>
-        <h1 class="hero-title">Games. Tools. Worlds built to last.</h1>
+        <h1 class="hero-title">Games and tools,<br />built with purpose.</h1>
         <p class="lede">
-          Myrelvane Studio is an independent studio making original games and
-          the reusable tools that come out of building them.
+          Myrelvane Studio is an independent studio creating original games and
+          practical development tools built from real production needs.
         </p>
 
         <div class="hero__actions">
-          <a class="button button--primary" href="/games">Explore Games</a>
-          <a class="button button--secondary" href="/tools">Developer Tools</a>
+          <a class="button button--primary" href="/tools">Explore Developer Tools</a>
+          <a class="button button--secondary" href="/games">Explore Games</a>
         </div>
+      </div>
+    </div>
+
+    {/*
+      A restrained CSS detail instead of generated hero artwork: two soft
+      accent washes and a faint grid. No glow, no particles, no canvas.
+    */}
+    <div class="hero__detail" aria-hidden="true"></div>
+  </section>
+
+  <!-- ==================================================== FEATURED TOOLS -->
+  <section class="section" aria-labelledby="tools-heading">
+    <div class="container">
+      <div id="tools-heading">
+        <SectionHead
+          eyebrow="Developer Tools"
+          title="Reusable tools from our own work"
+          lead="These Godot addons started as solutions to problems we hit while building our own projects, then were refined into products other developers can drop into a game."
+          link={{ href: '/tools', label: 'All developer tools' }}
+        />
+      </div>
+
+      <div class="tool-grid">
+        {FEATURED_PRODUCTS.map((product) => <ProductCard product={product} />)}
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ GAMES -->
+  <section class="section section--tinted" aria-labelledby="games-heading">
+    <div class="container">
+      <div id="games-heading">
+        <SectionHead
+          eyebrow="Games"
+          title="Games in development"
+          lead="Original Myrelvane Studio games are in development. More will be shared when they are ready."
+          link={{ href: '/games', label: 'Explore Games' }}
+        />
+      </div>
+
+      <div class="banner">
+        <p class="banner__text">
+          We are building our first titles now and would rather show you
+          finished work than announce plans. Check back when there is something
+          to play.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================== DEVLOG -->
+  <section class="section" aria-labelledby="devlog-heading">
+    <div class="container">
+      <div id="devlog-heading">
+        <SectionHead
+          eyebrow="Devlog"
+          title="From the Devlog"
+          lead="Development notes, release updates and studio progress."
+          link={{ href: '/devlog', label: 'View Devlog' }}
+        />
+      </div>
+
+      <div class="banner">
+        <p class="banner__text">
+          No posts yet. This is where release notes and development write-ups
+          will appear.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= SUPPORT -->
+  <section class="section section--tinted" aria-labelledby="support-heading">
+    <div class="container">
+      <div class="support-panel">
+        <div id="support-heading">
+          <SectionHead
+            eyebrow="Support"
+            title="Support Myrelvane"
+            lead="If you enjoy our work and want to help us keep building independent games and developer tools, optional support will be available here."
+            link={{ href: '/support', label: 'Learn More' }}
+          />
+        </div>
+
+        <p class="support-panel__note">
+          Support options are not live yet. Nothing on this page takes a payment.
+        </p>
       </div>
     </div>
   </section>
 </BaseLayout>
 
 <style>
-  /*
-   * `display: grid` with `place-content: center` vertically centres the hero
-   * in the remaining space below the sticky header, so the home page does not
-   * look top-heavy on a tall desktop viewport. `min-height` uses the viewport
-   * minus the header so the footer still lands at the bottom.
-   */
+  /* Hero --------------------------------------------------------------- */
+
   .hero {
+    position: relative;
     display: grid;
     place-content: center;
-    min-height: calc(100dvh - 4rem);
+    /* Fills the space below the sticky header so the hero sits optically
+       centred on a tall desktop viewport, while still letting the page scroll
+       naturally on short ones. */
+    min-height: min(46rem, calc(100dvh - 4rem));
     padding-block: var(--space-xl);
+    overflow: hidden;
+    isolation: isolate;
   }
 
   .hero__content {
+    position: relative;
+    /* Above the decorative layer, and capped so the headline never runs to an
+       unreadably wide measure. */
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: var(--space-md);
-    /* Guarantees the accent-led heading wraps sensibly rather than running to
-     * a single very wide line on wide monitors. */
-    max-width: 44rem;
+    max-width: 46rem;
+  }
+
+  /*
+   * Decorative background layer. Two very soft accent washes and a faint
+   * grid, all at low opacity. Deliberately not a glow: the washes are broad
+   * and diffuse, and the grid is barely there.
+   */
+  .hero__detail {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        42rem 26rem at 12% 8%,
+        var(--color-accent-soft-translucent) 0%,
+        transparent 62%
+      ),
+      radial-gradient(
+        34rem 24rem at 92% 88%,
+        rgb(155 123 240 / 8%) 0%,
+        transparent 60%
+      );
+  }
+
+  /* Faint grid, masked so it fades out rather than tiling to the edges. */
+  .hero__detail::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgb(159 176 196 / 5%) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(159 176 196 / 5%) 1px, transparent 1px);
+    background-size: 4rem 4rem;
+    mask-image: radial-gradient(70% 60% at 50% 40%, #000 0%, transparent 100%);
   }
 
   .hero__actions {
@@ -59,12 +193,72 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     margin-block-start: var(--space-2xs);
   }
 
-  /* Full-width buttons on the narrowest phones: a 390px-wide row cannot fit
-   * two side-by-side buttons without the labels wrapping. */
+  /* Tool grid ---------------------------------------------------------- */
+
+  .tool-grid {
+    display: grid;
+    /* `min()` keeps the minimum column width from forcing an overflow on
+       narrow screens: one column below 62em, two above. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: var(--space-md);
+  }
+
+  /* Section tint ------------------------------------------------------- */
+
+  .section--tinted {
+    background-color: var(--color-backdrop);
+    border-block: var(--border-width) solid var(--color-border);
+  }
+
+  /* Banner ------------------------------------------------------------- */
+
+  .banner {
+    padding: var(--space-lg);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    max-width: var(--content-width-prose);
+  }
+
+  .banner__text {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+    font-size: var(--text-subheading);
+  }
+
+  /* Support ------------------------------------------------------------ */
+
+  .support-panel {
+    padding: var(--space-lg);
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  /* The SectionHead inside the panel supplies its own bottom margin; the note
+     below sits under it without a doubled gap. */
+  .support-panel :global(.section-head) {
+    margin-block-end: var(--space-sm);
+  }
+
+  .support-panel__note {
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
+  }
+
+  /* Narrow viewports ---------------------------------------------------- */
+
   @media (max-width: 26em) {
     .hero__actions {
       flex-direction: column;
       align-items: stretch;
+    }
+  }
+
+  @media (max-width: 30em) {
+    .banner,
+    .support-panel {
+      padding: var(--space-md);
     }
   }
 </style>

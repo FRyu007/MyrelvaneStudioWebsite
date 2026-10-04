@@ -10,6 +10,10 @@ dist/
 # Cloudflare Wrangler local state and dry-run output
 .wrangler/
 
+# Local visual-review artefacts (screenshots, validation output).
+# Regenerated on demand; never committed.
+review/
+
 # environment variables and secrets
 .env
 .env.*

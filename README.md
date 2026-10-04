@@ -8,15 +8,44 @@ Workers Static Assets**. No server runtime, no database, no auth.
 
 ---
 
-## Status: Phase 0 — Foundation
+## Status: Phase 1 — Brand and real homepage
 
-This repository is currently at **Phase 0**. That means the site is a
-structural and visual foundation only: a working shell, a design token system,
-navigation, and placeholder pages. **There is no real content yet** — no games
-listed, no tools listed, no devlog posts, no support options, and no social
-links. Placeholder pages say so plainly rather than showing invented content.
+The site now has a real public front page. It is **built and validated but not
+deployed** — there is no Cloudflare account, no domain, and no GitHub remote.
 
-Do not treat any page copy here as final.
+What Phase 1 added:
+
+- A real homepage: hero, featured tools, and teasers for Games, Devlog and
+  Support
+- The studio wordmark and a Myrelvane-branded favicon, replacing the default
+  Astro branding
+- A centralised product catalogue (`src/data/products.ts`) describing the two
+  publicly released tools, rendered on both the homepage and `/tools` so the
+  two can never disagree
+- An authentic product screenshot for Myrelvane Game Settings Kit, cropped and
+  compressed from the project's own release-review evidence
+- Real About, Games, Support and Devlog pages
+
+**Still not true:** no itch.io store links, no X account, no games announced, no
+devlog posts, no support/payment options. Those are stated plainly on the site
+rather than filled with placeholders.
+
+### Public-content policy
+
+This site is public-facing. Only information already intended to be public
+belongs in `src/data/` or in page copy. Never add internal roadmap items,
+financial targets, hardware notes, repository paths, unpublished milestones, or
+AI/coding workflow details. Automated checks in CI should enforce this — see
+[Validation](#validation).
+
+### Screenshots must be authentic
+
+Only real product screenshots may be published, and every one must be recorded
+in [`docs/product-screenshots.md`](docs/product-screenshots.md) with its source
+path and the exact transformations applied. A tool with no authentic capture of
+its **released** build gets a designed text panel instead of an image — never a
+fabricated, reconstructed or superseded capture. The LAN Lobby Kit is currently
+in that state; the reasoning is documented.
 
 ## Stack
 
@@ -26,6 +55,7 @@ Do not treat any page copy here as final.
 | Language | TypeScript (`astro/tsconfigs/strict`) | Type safety across components and data |
 | Styling | Plain CSS + custom properties | No framework, no build step, full design control |
 | Client JS | One small inline script (mobile nav toggle only) | Everything else is static HTML |
+| Images | WebP, hand-optimised once at authoring time | No runtime image pipeline needed |
 | Hosting | Cloudflare Workers Static Assets | Static upload of `dist/`; no Worker runtime needed |
 | Package manager | npm | Generates and commits `package-lock.json` |
 
@@ -52,7 +82,7 @@ npm install
 | `npm run preview` | Serve the built `dist/` locally to verify output |
 | `npm run check` | `astro check` — TypeScript and Astro diagnostics |
 | `npm run cf:dry-run` | Validate the Wrangler config and asset upload **without deploying** |
-| `npm run cf:deploy` | Deploy to Cloudflare. **Not run in Phase 0.** |
+| `npm run cf:deploy` | Deploy to Cloudflare. **Never run — not published.** |
 | `npm run cf:dev` | Wrangler's local Workers runtime for asset testing |
 
 Run `npm run check` before committing — it is the project's type gate.
@@ -61,16 +91,18 @@ Run `npm run check` before committing — it is the project's type gate.
 
 ```
 .
+├─ docs/
+│  └─ product-screenshots.md   # Provenance for every published image
 ├─ public/
-│  ├─ assets/            # Unprocessed static files, served from site root
-│  ├─ favicon.ico
-│  └─ favicon.svg
+│  ├─ assets/tools/            # Optimised product screenshots (WebP)
+│  └─ favicon.svg              # Myrelvane mark
+├─ review/                     # Local validation screenshots (gitignored)
 ├─ src/
-│  ├─ components/        # SiteHeader, SiteFooter, PageHeader, PlaceholderPanel
-│  ├─ layouts/           # BaseLayout — the one global document shell
-│  ├─ pages/             # File-based routes
-│  ├─ styles/            # tokens.css (variables) + global.css (reset + primitives)
-│  └─ data/              # site.ts (metadata, socials) + navigation.ts (nav links)
+│  ├─ components/              # SiteHeader, SiteFooter, PageHeader,
+│  │                           #   ProductCard, SectionHead│  ├─ layouts/                 # BaseLayout — the one global document shell
+│  ├─ pages/                   # File-based routes
+│  ├─ styles/                  # tokens.css (variables) + global.css (reset + primitives)
+│  └─ data/                    # site.ts, navigation.ts, products.ts
 ├─ astro.config.mjs
 ├─ wrangler.jsonc
 ├─ package.json
@@ -81,6 +113,9 @@ Run `npm run check` before committing — it is the project's type gate.
 with no hashing or processing — use it only when a stable URL matters
 (favicons, downloads, `robots.txt`). Anything that should be bundled or
 fingerprinted belongs in `src/` and gets imported by a component.
+
+**Never put internal paths or notes in `public/`.** Everything there is served
+publicly. Provenance notes belong in `docs/`.
 
 ## Routes
 
@@ -126,13 +161,34 @@ so there is no licensing question and no font payload.
 
 | Query | Behaviour |
 | --- | --- |
-| base (mobile first) | Menu collapsed behind a toggle button |
+| base (mobile first) | Menu collapsed behind a toggle button; cards stack |
+| `min-width: 40em` (640px) | Product cards go two-up |
 | `min-width: 52em` (832px) | Inline horizontal navigation, toggle hidden |
+| `max-width: 40em` | Product card CTAs grow to a 44px touch target |
 | `max-width: 30em` (480px) | Footer stacks to a single column |
 | `max-width: 26em` (416px) | Home hero buttons go full-width and stack |
 
-Fluid `clamp()` type sizes and a single fluid `--gutter` handle everything
-between those points, so there is no per-breakpoint spacing to maintain.
+Fluid `clamp()` type sizes, a single fluid `--gutter`, and
+`repeat(auto-fit, minmax(min(100%, 24rem), 1fr))` for the card grid handle
+everything between those points, so there is no per-breakpoint spacing to
+maintain.
+
+### Type scale
+
+One role per tier, so meaning stays consistent across pages:
+
+| Role | Token | Desktop | Mobile |
+| --- | --- | --- | --- |
+| Hero heading | `--text-hero` | 60px | 37px |
+| Page title | `--text-title` | 40px | 28px |
+| Section heading (`h2`) | `--text-heading` | 24px | 20px |
+| Card title (`h3`) | `--text-subheading` | 17px | 17px |
+| Body | `--text-body` | 16px | 16px |
+| Small | `--text-small` | 14px | 14px |
+| Brand label / eyebrow | `--text-brand` | 13px | 13px |
+
+`h1 > h2 > h3` is a strict visual decrease, verified in a real browser rather
+than assumed.
 
 ## Accessibility baseline
 
@@ -141,10 +197,18 @@ between those points, so there is no per-breakpoint spacing to maintain.
 - One consistent `:focus-visible` ring on every interactive element
 - Active route marked with `aria-current="page"` **and** a visible underline,
   so state is never communicated by colour alone
-- Heading hierarchy: one `<h1>` per page, then `h2`/`h3` in order
+- Heading hierarchy: one `<h1>` per page, then `h2`/`h3` in order, with no
+  skipped levels
+- Product status is a text label plus a shape, never colour alone
+- Every `<img>` has descriptive alt text and explicit `width`/`height`, so a
+  screenshot is described for screen readers and cannot cause layout shift
+- The text panel used in place of a missing screenshot carries `role="img"` and
+  an `aria-label`, so it is not read as an unlabelled gap
 - Mobile menu is a real `<button>` with `aria-expanded` / `aria-controls`,
   closes on `Escape` and returns focus to the toggle, and uses `display: none`
   when closed so links leave the tab order
+- Every interactive target is at least 24x24 CSS px; primary mobile targets are
+  44px
 - Reduced-motion honoured globally via `prefers-reduced-motion`
 - Contrast verified against WCAG: body text `#e6edf5` on `#0b0e14` is 16.4:1,
   secondary text `#9fb0c4` is 8.7:1, muted text `#8296ac` is 6.4:1, and every
@@ -154,6 +218,25 @@ between those points, so there is no per-breakpoint spacing to maintain.
 
 Layout is built mobile-first with fluid `clamp()` sizing and a single fluid
 gutter, so no fixed width can overflow a narrow viewport.
+
+## Validation
+
+Phase 1 closed the "no browser available" gap from Phase 0. **Brave Browser is
+already installed on the studio machine**, so real rendering validation runs
+against it — no browser is downloaded and the real Brave profile, extensions
+and bookmarks are never touched (Playwright launches Brave with its own
+throwaway profile).
+
+Three suites are run against a local `astro preview` build:
+
+| Suite | What it proves |
+| --- | --- |
+| Responsive / a11y | No horizontal overflow at 1920x1080, 1280x720, 960x540, 390x844; mobile menu opens, closes on `Escape`, returns focus, and does not overflow when open; keyboard tab order and focus rings; tap-target sizes; zero console errors |
+| Design audit | Reads the *computed* styles and geometry of the live page: type scale ordering, brand colours actually applied, grid column counts, 16:9 media ratios, image load state, card footer alignment, gradient restraint, no running animations |
+| Content / SEO | No local paths, workspace names or internal class names in built HTML; no invented outbound links; no payment provider; no fabricated metrics or testimonials; one `h1` and no heading-level jumps per route; alt text and image dimensions; title/description/OG tags |
+
+Screenshots land in `review/` (gitignored) and are regenerated on demand.
+`npm run check` plus `npm run build` remain the type and build gates.
 
 ## SEO
 
@@ -166,8 +249,9 @@ empty, so the canonical and `og:url` tags are *omitted* rather than pointing at
 a URL we do not own. Setting `site` to the real origin in `astro.config.mjs`
 enables them with no template changes.
 
-Social links in `src/data/site.ts` are `null`. The footer renders them as plain
-text instead of links, so there are no dead or invented outbound URLs.
+Social links in `src/data/site.ts` and store links in `src/data/products.ts`
+are `null`. Both render as plain text, so the site contains **zero external
+links** until real URLs are confirmed. No itch.io slug has been guessed.
 
 ## Deployment (Cloudflare Workers Static Assets)
 
@@ -190,25 +274,47 @@ npm run cf:dry-run    # validates config + assets, uploads nothing
 npm run cf:deploy     # actual deployment
 ```
 
-**Phase 0 has not deployed, and no Cloudflare account has been authenticated or
-created.** Before the first real deploy you will need to authenticate
-(`wrangler login` or a `CLOUDFLARE_API_TOKEN` environment variable) and decide
-on a domain. Never commit credentials — `.env` and `.env.*` are gitignored.
+**The site has never been deployed.** No Cloudflare account has been
+authenticated or created. Before the first real deploy you will need to
+authenticate (`wrangler login` or a `CLOUDFLARE_API_TOKEN` environment
+variable) and decide on a domain. Never commit credentials — `.env` and
+`.env.*` are gitignored.
+
+## Performance
+
+The whole site is static HTML plus one stylesheet and one small inline module
+script for the mobile menu. There is **no framework runtime, no external
+JavaScript bundle, and no client hydration**.
+
+Current production build:
+
+| Asset | Size |
+| --- | --- |
+| `_astro/*.css` (one stylesheet) | ~11.9 KB |
+| Inline module script | ~0.5 KB |
+| `game-settings-kit-1080.webp` | 22.3 KB |
+| `game-settings-kit-640.webp` | 11.1 KB |
+| `favicon.svg` | 0.7 KB |
+
+Total shipped payload is roughly 45 KB. No analytics, no trackers, no cookies,
+and therefore no cookie banner. Images are `loading="lazy"` and carry explicit
+dimensions.
 
 ## Future sections
 
 Planned, in rough priority order:
 
-1. **Real Games content** — game entries with screenshots, platform, and
-   store links; likely as a content collection
-2. **Real Developer Tools content** — each tool with purpose, supported Godot
-   version, and a download source
-3. **Devlog** — needs Astro content collections with a post schema
-4. **Support page** — real options only; no payment provider is integrated
-5. **About page** — studio background and current focus
-6. **Social links** — itch.io and X, once those accounts exist
-7. **SEO completion** — domain, `sitemap.xml`, `robots.txt`, Open Graph image
-8. **Optional** — webfont, dark/light toggle, localisation
+1. **Store links** — exact itch.io URLs for both tools, which unblock the
+   "View on itch.io" CTA and the footer link
+2. **Devlog content collection** — real posts as Markdown with dates; this is
+   the case where a content collection earns its keep
+3. **Authentic LAN Lobby screenshot** — capture the released v1.0.0 UI and
+   replace the text panel
+4. **Games content** — only once something is genuinely ready to announce
+5. **Open Graph image** — a real share card, once the domain exists
+6. **Domain and deployment** — buy a domain, set `site`, add `sitemap.xml` and
+   `robots.txt`, then the first deployment
+7. **Optional** — webfont, dark/light toggle, localisation
 
 ## License
 

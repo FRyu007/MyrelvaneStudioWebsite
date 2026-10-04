@@ -20,7 +20,11 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 
 interface Props {
-  /** Document title. Omit on the home page to use the bare studio name. */
+  /**
+   * Document title. Interior pages pass their own name and it is suffixed with
+   * the studio name. The home page passes a complete title with `isHome`, and
+   * it is used verbatim.
+   */
   title?: string;
   /** Meta description. Falls back to the site-wide default. */
   description?: string;
@@ -30,7 +34,12 @@ interface Props {
 
 const { title, description = SITE_DESCRIPTION, isHome = false } = Astro.props;
 
-const documentTitle = title ? `${title} | ${SITE_NAME}` : SITE_NAME;
+const documentTitle =
+  title === undefined
+    ? SITE_NAME
+    : isHome
+      ? title
+      : `${title} | ${SITE_NAME}`;
 
 /**
  * Absolute origin for canonical/OG URLs, or an empty string when no domain is
@@ -67,8 +76,12 @@ const ogUrl = configuredOrigin ? new URL(Astro.url.pathname, configuredOrigin) :
     <meta name="twitter:title" content={documentTitle} />
     <meta name="twitter:description" content={description} />
 
+    {/*
+      SVG favicon only. The bundled `favicon.ico` was the default Astro logo and
+      was off-brand; the SVG is original Myrelvane artwork and is supported by
+      every current browser, so no legacy .ico fallback is carried.
+    */}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
 
     <slot name="head" />
   </head>

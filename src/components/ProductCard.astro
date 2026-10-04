@@ -1,0 +1,310 @@
+---
+/**
+ * Product card for a released developer tool.
+ *
+ * Renders one of two equally-weighted presentations, decided entirely by
+ * whether the product has an authentic screenshot:
+ *
+ *  - `image` present  -> screenshot card
+ *  - `image` null     -> designed text panel
+ *
+ * There is no third "placeholder image" path. A tool without a real capture
+ * gets a deliberate typographic panel rather than fabricated artwork.
+ */
+import type { Product } from '../data/products';
+
+interface Props {
+  product: Product;
+}
+
+const { product } = Astro.props;
+
+const statusLabel =
+  product.availability === 'available' ? 'Available on itch.io' : 'Coming soon';
+
+// No store URL is confirmed, so the status is stated as text and never linked.
+// Once a real URL exists this becomes an anchor driven by `product.storeUrl`.
+const hasStore = typeof product.storeUrl === 'string' && product.storeUrl.length > 0;
+---
+
+<article class="card">
+  <div class="card__media">
+    {
+      product.image ? (
+        <img
+          class="card__image"
+          src={product.image.src}
+          srcset={product.image.srcset}
+          sizes="(min-width: 62em) 34rem, (min-width: 40em) 45vw, 100vw"
+          alt={product.image.alt}
+          width={product.image.width}
+          height={product.image.height}
+          loading="lazy"
+          decoding="async"
+        />
+      ) : (
+        <div class="card__panel" role="img" aria-label={`${product.name} — no product screenshot available yet`}>
+          <p class="card__panel-label">{product.category}</p>
+          <p class="card__panel-text">{product.textPanelNote}</p>
+        </div>
+      )
+    }
+  </div>
+
+  <div class="card__body">
+    <p class="card__category">{product.category}</p>
+    <h3 class="card__title">{product.name}</h3>
+    <p class="card__description">{product.description}</p>
+
+    <ul class="card__highlights">
+      {product.highlights.map((item) => <li class="card__highlight">{item}</li>)}
+    </ul>
+
+    <dl class="card__meta">
+      <div class="card__meta-row">
+        <dt class="card__meta-term">Engine</dt>
+        <dd class="card__meta-value">{product.engine}</dd>
+      </div>
+      {
+        product.version && (
+          <div class="card__meta-row">
+            <dt class="card__meta-term">Version</dt>
+            <dd class="card__meta-value">v{product.version}</dd>
+          </div>
+        )
+      }
+    </dl>
+
+    <div class="card__footer">
+      {/*
+        Status is conveyed by a text label plus a distinct shape, never by
+        colour alone.
+      */}
+      <p class="card__status">
+        <span class="card__status-dot" aria-hidden="true"></span>
+        {statusLabel}
+      </p>
+
+      {
+        hasStore ? (
+          <a
+            class="button button--primary card__cta"
+            href={product.storeUrl!}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            View on {product.storeLabel}
+          </a>
+        ) : (
+          /* Store URL not confirmed yet: no link, because a guessed slug would
+             send visitors to a page that may belong to someone else. */
+          <p class="card__note">Store link coming soon</p>
+        )
+      }
+    </div>
+  </div>
+</article>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    /* `overflow: hidden` keeps the screenshot inside the rounded corners and
+       guarantees the media block can never widen the card. */
+    overflow: hidden;
+    background-color: var(--color-surface);
+    border: var(--border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    transition:
+      border-color var(--duration-base) var(--easing-standard),
+      transform var(--duration-base) var(--easing-standard);
+  }
+
+  .card:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  /* Media ------------------------------------------------------------- */
+
+  .card__media {
+    position: relative;
+    /* Fixed aspect box so every card's media area is identical regardless of
+       whether it holds a screenshot or the text panel. */
+    aspect-ratio: 16 / 9;
+    background-color: var(--color-backdrop);
+    border-bottom: var(--border-width) solid var(--color-border);
+    overflow: hidden;
+  }
+
+  .card__image {
+    width: 100%;
+    height: 100%;
+    /* The captures are wider than the 16:9 box after cropping, so cover-crop
+       rather than distorting them. */
+    object-fit: cover;
+    object-position: top center;
+  }
+
+  /* Text panel used when no authentic screenshot exists. */
+  .card__panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-2xs);
+    height: 100%;
+    padding: var(--space-md);
+    background:
+      radial-gradient(
+        circle at 18% 12%,
+        var(--color-accent-soft-translucent) 0%,
+        transparent 55%
+      ),
+      var(--color-surface-raised);
+  }
+
+  .card__panel-label {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-accent);
+  }
+
+  .card__panel-text {
+    font-size: var(--text-subheading);
+    line-height: var(--leading-snug);
+    color: var(--color-text);
+    text-wrap: balance;
+  }
+
+  /* Body -------------------------------------------------------------- */
+
+  .card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    /* `flex: 1` plus `margin-top: auto` on the footer keeps CTAs aligned to
+       the bottom of each card even when descriptions differ in length. */
+    flex: 1 1 auto;
+    padding: var(--space-md);
+  }
+
+  .card__category {
+    font-size: var(--text-brand);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--color-accent);
+  }
+
+  .card__title {
+    /* One step below `--text-heading` (the section-title tier) so the h2 > h3
+       relationship is visible, not just semantic. */
+    font-size: var(--text-subheading);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.005em;
+  }
+
+  .card__description {
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  .card__highlights {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    list-style: none;
+    margin: var(--space-3xs) 0 0;
+    padding: 0;
+  }
+
+  .card__highlight {
+    position: relative;
+    padding-inline-start: var(--space-sm);
+    font-size: var(--text-small);
+    line-height: var(--leading-snug);
+    color: var(--color-text-secondary);
+  }
+
+  /* Small accent dash instead of a list bullet: consistent with the rest of
+     the site's restrained accent use. */
+  .card__highlight::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.6em;
+    inline-size: var(--space-2xs);
+    block-size: 2px;
+    border-radius: 1px;
+    background-color: var(--color-accent);
+  }
+
+  .card__meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3xs);
+    margin: var(--space-2xs) 0 0;
+    padding-block-start: var(--space-xs);
+    border-top: var(--border-width) solid var(--color-border);
+  }
+
+  .card__meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+    font-size: var(--text-meta);
+  }
+
+  .card__meta-term {
+    color: var(--color-text-muted);
+  }
+
+  .card__meta-value {
+    margin: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .card__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    margin-block-start: auto;
+    padding-block-start: var(--space-sm);
+  }
+
+  .card__status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    font-size: var(--text-meta);
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+  }
+
+  .card__status-dot {
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-success);
+    flex: none;
+  }
+
+  .card__cta {
+    padding: 0.5rem 0.875rem;
+  }
+
+  .card__note {
+    font-size: var(--text-meta);
+    color: var(--color-text-muted);
+  }
+
+  /* Touch: give the CTA and status a comfortable target height on phones. */
+  @media (max-width: 40em) {
+    .card__cta {
+      min-block-size: 2.75rem;
+    }
+  }
+</style>
