@@ -32,6 +32,15 @@ export const SITE_DESCRIPTION =
   'Myrelvane Studio is an independent studio creating original games and practical tools for game developers.';
 
 /**
+ * The studio's itch.io page, where the released developer tools are sold.
+ *
+ * Declared once here and reused by the footer and the Support page so the
+ * storefront URL is never written out in more than one place. Individual
+ * product pages live in `src/data/products.ts`.
+ */
+export const STOREFRONT_URL = 'https://myrelvanestudio.itch.io/';
+
+/**
  * External profiles. `null` means "not confirmed yet" and the footer renders a
  * plain, non-interactive label rather than a dead link.
  *
@@ -56,7 +65,7 @@ export interface SocialProfile {
 export const SOCIAL_PROFILES: readonly SocialProfile[] = [
   {
     label: 'itch.io',
-    url: 'https://myrelvanestudio.itch.io/',
+    url: STOREFRONT_URL,
     accessibleSuffix: ' — Myrelvane Studio store page',
   },
   {

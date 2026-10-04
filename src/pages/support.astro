@@ -1,25 +1,34 @@
 ---
 /**
- * Support — explains the intent without taking a payment.
+ * Support — the ways to support the studio that exist today.
  *
- * Deliberately contains no payment provider, no tier table, no recurring
- * membership, no financial information request, and no tax-deductibility
- * claim. Support is not live yet, and the page says so plainly.
+ * PUBLIC-CONTENT POLICY
+ * ---------------------
+ * This page takes no payment. It contains no payment provider, no donation
+ * form, no tier table, no recurring membership, no supporter rewards, no
+ * financial-information request, and no tax-deductibility claim. The only
+ * actions offered are links to the released developer tools on itch.io and to
+ * the studio's own store page.
+ *
+ * Support is available today by purchasing a released tool. Direct one-time
+ * support is a possible future addition, and the page says plainly that no
+ * payment provider is connected rather than implying one exists.
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PageHeader from '../components/PageHeader.astro';
+import { STOREFRONT_URL } from '../data/site';
 ---
 
 <BaseLayout
   title="Support Myrelvane"
-  description="Optional ways to support future Myrelvane Studio projects. Support options coming soon."
+  description="Support is optional. The best way to support Myrelvane Studio today is our released developer tools on itch.io. No payment provider is connected to this website."
 >
   <section class="page-section">
     <div class="container container--narrow">
       <PageHeader
         eyebrow="Support"
         title="Support Myrelvane"
-        description="Optional ways to support future Myrelvane Studio projects."
+        description="If you enjoy our work and would like to support Myrelvane Studio, the best way to help today is to check out our released developer tools."
       />
 
       <div class="prose-block">
@@ -28,23 +37,52 @@ import PageHeader from '../components/PageHeader.astro';
           optional and never affects what we make or what we charge for it.
         </p>
         <p>
-          If you would like to help, it goes directly toward the practical costs
-          of making independent games and tools: development time, art and audio
-          assets, testing across real hardware, hosting and build services,
-          publishing, and the store fees on future releases.
+          Purchasing one of our tools helps support continued development of
+          independent games, developer tools, testing, publishing, hosting and
+          future releases.
         </p>
         <p>
-          We would rather keep the list short and honest than present a wall of
-          options, so there will be a small number of clear choices rather than
-          tiers or a subscription.
+          If you would rather not buy anything, that is completely fine. Nothing
+          on this site is required to follow our work.
         </p>
       </div>
 
+      {/* Current support options: two links, both to somewhere that already
+          exists. No form, no payment, nothing to fill in. */}
+      <div class="support-options">
+        <h2 class="section-title support-options__title">
+          Support Myrelvane today
+        </h2>
+        <p class="support-options__lead">
+          Both of these go straight to the released tools.
+        </p>
+
+        <div class="support-actions">
+          <a class="button button--primary" href="/tools">View Developer Tools</a>
+          <a
+            class="button button--secondary"
+            href={STOREFRONT_URL}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Visit Myrelvane on itch.io
+            {/*
+              "itch.io" also appears in the footer, so the store page is named
+              explicitly for assistive technology to keep the two
+              distinguishable out of context.
+            */}
+            <span class="visually-hidden"> — opens the Myrelvane Studio store page in a new tab</span>
+          </a>
+        </div>
+      </div>
+
+      {/* Future state, stated as a fact about today rather than a promise. */}
       <div class="status">
-        <p class="status__label">Support options coming soon.</p>
+        <h2 class="status__title">Direct support options</h2>
         <p class="status__text">
-          No payment provider is connected and nothing on this page can take a
-          payment. When support opens, it will be announced here and in the
+          Direct one-time support may be added in the future. No direct payment
+          provider is connected to this website today, and nothing on this page
+          can take a payment. Any change will be announced here and in the
           <a href="/devlog">Devlog</a>.
         </p>
       </div>
@@ -67,6 +105,36 @@ import PageHeader from '../components/PageHeader.astro';
     line-height: var(--leading-relaxed);
   }
 
+  /* Current support options ------------------------------------------- */
+
+  .support-options {
+    margin-block-start: var(--space-lg);
+  }
+
+  .support-options__title {
+    /* The section title sits inside the prose flow, so it takes the prose
+       measure rather than the full column. */
+    max-width: var(--content-width-prose);
+  }
+
+  .support-options__lead {
+    margin-block-start: var(--space-2xs);
+    max-width: var(--content-width-prose);
+    color: var(--color-text-secondary);
+    line-height: var(--leading-relaxed);
+  }
+
+  /* `flex-wrap` lets the pair drop onto separate lines on narrow screens
+     instead of forcing the row wider than the viewport. */
+  .support-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin-block-start: var(--space-md);
+  }
+
+  /* Direct support: future state --------------------------------------- */
+
   .status {
     display: flex;
     flex-direction: column;
@@ -75,21 +143,19 @@ import PageHeader from '../components/PageHeader.astro';
     padding: var(--space-md);
     background-color: var(--color-surface);
     border: var(--border-width) solid var(--color-border);
-    /* Left accent rule marks this as a status block. The label text carries
+    /* Left accent rule marks this as a status block. The heading text carries
        the meaning, so the rule is not the only signal. */
     border-inline-start: 3px solid var(--color-accent);
     border-radius: var(--radius-md);
   }
 
-  .status__label {
-    font-size: var(--text-brand);
+  .status__title {
+    font-size: var(--text-heading);
     font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-    color: var(--color-text);
   }
 
   .status__text {
+    max-width: var(--content-width-prose);
     color: var(--color-text-secondary);
     line-height: var(--leading-relaxed);
   }
