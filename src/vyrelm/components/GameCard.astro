@@ -1,0 +1,51 @@
+---
+import type { Game } from "../../data/games";
+
+interface Props {
+  game: Game;
+  featured?: boolean;
+}
+
+const { game, featured = false } = Astro.props;
+---
+
+<article
+  class:list={["game-card", { "game-card-featured": featured }]}
+  style={`--game-accent: ${game.accent}; --game-wash: ${game.wash};`}
+  data-game-card
+  data-category={game.category}
+  data-search={`${game.title} ${game.category} ${game.description}`.toLowerCase()}
+>
+  <div class:list={["game-art", `art-${game.artwork}`]} aria-hidden="true">
+    {game.artwork === "blocks" && (
+      <div class="block-scene">
+        <span class="tile tile-one"></span><span class="tile tile-two"></span>
+        <span class="tile tile-three"></span><span class="tile tile-four"></span>
+        <span class="tile tile-five"></span><span class="tile tile-six"></span>
+        <span class="tile tile-seven"></span>
+      </div>
+    )}
+    {game.artwork === "seats" && (
+      <div class="seat-scene"><span></span><span></span><span></span><span></span><i></i></div>
+    )}
+    {game.artwork === "yarn" && (
+      <div class="yarn-scene"><i></i><i></i><i></i><span></span></div>
+    )}
+    {game.artwork === "crowd" && (
+      <div class="crowd-scene"><i></i><i></i><i></i><i></i><i></i><i></i><span></span></div>
+    )}
+    {game.artwork === "cards" && (
+      <div class="card-scene"><i>♠</i><i>♥</i><i>♦</i></div>
+    )}
+    {featured && <span class="art-sparkle sparkle-one">✦</span>}
+    {featured && <span class="art-sparkle sparkle-two">✦</span>}
+  </div>
+  <div class="game-card-body">
+    <div class="game-card-meta">
+      <span class="game-category">{game.category}</span>
+      <span class:list={["status-pill", { "status-progress": game.status === "In Development" }]}>{game.status}</span>
+    </div>
+    <h3>{game.title}</h3>
+    <p>{game.description}</p>
+  </div>
+</article>

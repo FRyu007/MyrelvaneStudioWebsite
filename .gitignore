@@ -13,16 +13,30 @@ dist/
 # Local visual-review artefacts (screenshots, validation output).
 # Regenerated on demand; never committed.
 review/
+merge-source/
 
 # environment variables and secrets
 .env
 .env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.zip
 
 # logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# temporary and backup files
+*.tmp
+*.bak
+*.swp
 
 # OS / editor cruft
 .DS_Store
