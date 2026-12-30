@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "myrelvane-studio",
   "compatibility_date": "2026-10-04",
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page"
