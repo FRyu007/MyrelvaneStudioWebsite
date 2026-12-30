@@ -1,0 +1,27 @@
+---
+interface Props {
+  activePage: "home" | "games" | "about";
+}
+
+const { activePage } = Astro.props;
+const links = [
+  { href: "/vyrelm/", label: "Home", page: "home" },
+  { href: "/vyrelm/games/", label: "Games", page: "games" },
+  { href: "/vyrelm/about/", label: "About", page: "about" },
+] as const;
+---
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/vyrelm/" aria-label="VYRELM home">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="brand-name">VYRELM<span class="brand-period">.</span></span>
+    </a>
+    <nav class="main-nav" aria-label="Main navigation">
+      {links.map(({ href, label, page }) => (
+        <a href={href} aria-current={activePage === page ? "page" : undefined}>{label}</a>
+      ))}
+    </nav>
+    <a class="header-cta" href="/vyrelm/games/">Find a game <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
