@@ -8,6 +8,7 @@ const links = [
   { href: "/vyrelm/", label: "Home", page: "home" },
   { href: "/vyrelm/games/", label: "Games", page: "games" },
   { href: "/vyrelm/about/", label: "About", page: "about" },
+  { href: "/", label: "MYRELVANE STUDIO", page: null },
 ] as const;
 ---
 
@@ -19,7 +20,14 @@ const links = [
     </a>
     <nav class="main-nav" aria-label="Main navigation">
       {links.map(({ href, label, page }) => (
-        <a href={href} aria-current={activePage === page ? "page" : undefined}>{label}</a>
+        <a
+          class:list={{ "studio-nav-link": page === null }}
+          href={href}
+          aria-current={page !== null && activePage === page ? "page" : undefined}
+          aria-label={page === null ? "MYRELVANE STUDIO main website" : undefined}
+        >
+          {label}
+        </a>
       ))}
     </nav>
     <a class="header-cta" href="/vyrelm/games/">Find a game <span aria-hidden="true">↗</span></a>
