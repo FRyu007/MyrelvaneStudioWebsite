@@ -11,6 +11,8 @@ export interface NavItem {
   readonly label: string;
   /** Root-relative route. Must start with `/`. */
   readonly href: string;
+  /** Marks the link to the companion VYRELM game portal. */
+  readonly kind?: 'portal';
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -20,4 +22,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Devlog', href: '/devlog' },
   { label: 'Support', href: '/support' },
   { label: 'About', href: '/about' },
+  { label: 'VYRELM', href: '/vyrelm/', kind: 'portal' },
 ];
