@@ -140,6 +140,8 @@ button { color: inherit; }
 .game-category { color: var(--muted); font-size: 10px; font-weight: 700; }
 .status-pill { max-width: 100%; padding: 6px 9px; color: #707587; background: #f0f1f5; border-radius: 8px; font-size: 9px; font-weight: 750; white-space: nowrap; }
 .status-progress { color: #6a52e3; background: #eeeaff; }
+.status-playable { color: #405d1c; background: #eff8df; }
+.game-card-play { min-height: 42px; margin-top: 12px; font-size: 11px; }
 .game-card h3 { margin: 15px 0 6px; color: var(--navy); font-size: 16px; font-weight: 800; letter-spacing: -.035em; }
 .game-card-featured h3 { margin-top: 18px; font-size: 25px; }
 .game-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.65; }

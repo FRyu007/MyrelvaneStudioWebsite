@@ -1,5 +1,5 @@
 export type GameCategory = "Puzzle" | "Sorting" | "Strategy" | "Cards";
-export type GameStatus = "In Development" | "Coming Soon";
+export type GameStatus = "Playable" | "In Development" | "Coming Soon";
 
 export interface Game {
   slug: string;
@@ -18,8 +18,8 @@ export const games = [
     slug: "classic-block-puzzle",
     title: "Classic Block Puzzle",
     category: "Puzzle",
-    status: "In Development",
-    description: "A satisfying new twist on a timeless block-stacking favorite.",
+    status: "Playable",
+    description: "Place colorful pieces, clear rows and columns, and beat your best score.",
     accent: "#8b75ff",
     wash: "#eeeaff",
     artwork: "blocks",

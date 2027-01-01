@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "postbuild": "node scripts/postbuild.mjs",
-    "test": "node --experimental-strip-types --test tests/vyrelm/infrastructure.test.ts",
+    "test": "node --experimental-strip-types --test tests/vyrelm/infrastructure.test.ts tests/vyrelm/classic-block-puzzle.test.ts",
     "preview": "astro preview",
     "check": "astro check",
     "astro": "astro",

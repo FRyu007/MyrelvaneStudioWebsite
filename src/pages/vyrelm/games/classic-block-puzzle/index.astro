@@ -1,0 +1,125 @@
+---
+import BaseLayout from "../../../../vyrelm/layouts/BaseLayout.astro";
+import "../../../../vyrelm/games/classic-block-puzzle/game.css";
+---
+
+<BaseLayout
+  title="Classic Block Puzzle — VYRELM"
+  description="Place colorful pieces, clear rows and columns, and beat your best score in Classic Block Puzzle."
+  activePage="games"
+>
+  <main id="main-content" class="cbp-page">
+    <header class="cbp-page-heading">
+      <div>
+        <span class="eyebrow"><span class="eyebrow-dot"></span> VYRELM puzzle game</span>
+        <h1>Classic Block Puzzle</h1>
+        <p>Place pieces, complete rows and columns, and keep the board open. No gravity, no rush—just a little space to think.</p>
+      </div>
+      <a class="cbp-back-link" href="/vyrelm/games/">Back to all games</a>
+    </header>
+
+    <div class="cbp-game" id="classic-block-puzzle">
+      <canvas id="cbp-board">
+        Your browser does not support Canvas 2D, which this game needs to draw the board.
+      </canvas>
+    </div>
+    <p class="cbp-visually-hidden" id="cbp-runtime-message" role="status" aria-live="polite"></p>
+    <noscript>
+      <p class="cbp-state-panel">JavaScript is required to play Classic Block Puzzle.</p>
+    </noscript>
+  </main>
+</BaseLayout>
+
+<script>
+  import { GameHost } from "../../../../vyrelm/runtime/host.ts";
+  import { GameRegistry } from "../../../../vyrelm/runtime/registry.ts";
+  import { AudioManager } from "../../../../vyrelm/services/audio.ts";
+  import { NamespacedStorage } from "../../../../vyrelm/services/storage.ts";
+  import { SettingsManager } from "../../../../vyrelm/services/settings.ts";
+
+  const gameId = "classic-block-puzzle";
+  const container = document.querySelector<HTMLElement>("#classic-block-puzzle");
+  const canvas = document.querySelector<HTMLCanvasElement>("#cbp-board");
+  const runtimeMessage = document.querySelector<HTMLElement>("#cbp-runtime-message");
+
+  if (!container || !canvas || !runtimeMessage) {
+    throw new Error("Classic Block Puzzle requires its game container, board, and status message.");
+  }
+  const requiredRuntimeMessage = runtimeMessage;
+
+  const registry = new GameRegistry();
+  const unregisterGame = registry.register(
+    gameId,
+    async () => import("../../../../vyrelm/games/classic-block-puzzle/module.ts"),
+    true,
+  );
+  const storage = new NamespacedStorage();
+  const settings = new SettingsManager(storage);
+  const audio = new AudioManager(settings);
+  const host = new GameHost({ gameId, container, canvas, storage, settings, audio, registry });
+  let actionInProgress = false;
+  let pageClosed = false;
+
+  function reportFailure(): void {
+    requiredRuntimeMessage.classList.remove("cbp-visually-hidden");
+    requiredRuntimeMessage.classList.add("cbp-runtime-error");
+    requiredRuntimeMessage.textContent = host.lastError?.userMessage ??
+      "The game encountered a problem. Refresh the page to try again.";
+  }
+
+  async function perform(action: () => Promise<void>): Promise<void> {
+    if (actionInProgress || pageClosed) return;
+    actionInProgress = true;
+    try {
+      await action();
+    } catch {
+      reportFailure();
+    } finally {
+      actionInProgress = false;
+    }
+  }
+
+  container.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target?.closest<HTMLButtonElement>("[data-game-action]");
+    if (!button) return;
+
+    switch (button.dataset.gameAction) {
+      case "start":
+        void perform(() => host.start());
+        break;
+      case "pause":
+        void perform(() => host.pause());
+        break;
+      case "resume":
+        void perform(() => host.resume());
+        break;
+      case "restart":
+        if (
+          container.dataset.hasProgress === "true" &&
+          host.state !== "completed" &&
+          !window.confirm("Restart this game and discard your current board?")
+        ) return;
+        void perform(async () => {
+          if (host.state === "playing" || host.state === "paused") await host.end();
+          await host.initialize();
+          await host.start();
+        });
+        break;
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    pageClosed = true;
+    unregisterGame();
+    void host.dispose();
+    void audio.dispose();
+  }, { once: true });
+
+  void perform(async () => {
+    await host.initialize();
+    requiredRuntimeMessage.textContent = "";
+    requiredRuntimeMessage.classList.add("cbp-visually-hidden");
+    requiredRuntimeMessage.classList.remove("cbp-runtime-error");
+  });
+</script>
