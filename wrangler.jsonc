@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "myrelvane-studio",
+  "name": "myrelvanestudiowebsite",
   "compatibility_date": "2026-10-04",
   "previews": {},
   "assets": {
