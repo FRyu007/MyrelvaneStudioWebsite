@@ -1,9 +1,9 @@
 import {
   getEraseCandidates,
-  traysRequired,
   type GameState,
   type PieceInstance,
 } from "./engine.ts";
+import { getPieceColor } from "./colors.ts";
 import { getPieceBounds, getPieceTemplate } from "./pieces.ts";
 
 export type GameTheme = "light" | "dark";
@@ -14,7 +14,7 @@ export interface GameView {
   readonly score: HTMLElement;
   readonly bestScore: HTMLElement;
   readonly level: HTMLElement;
-  readonly trayProgress: HTMLElement;
+  readonly objectives: HTMLElement;
   readonly tray: HTMLElement;
   readonly status: HTMLElement;
   readonly preview: HTMLElement;
@@ -97,10 +97,12 @@ function createEraseDialog(): {
 export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement): GameView {
   const root = container.closest<HTMLElement>(".cbp-page") ?? container;
   const header = createElement("header", "cbp-game-header");
+  const backLink = createElement("a", "cbp-back-link", "← Games");
+  backLink.href = "/vyrelm/games/";
+  backLink.setAttribute("aria-label", "Back to all games");
   const levelInfo = createElement("div", "cbp-level-info");
   const level = createElement("strong", "cbp-level-value", "Level 1");
-  const trayProgress = createElement("span", "cbp-tray-progress", "0 / 2 trays");
-  levelInfo.append(level, trayProgress);
+  levelInfo.append(level);
 
   const scoreGroup = createElement("div", "cbp-score-group");
   const current = createScoreCard("Score", "0");
@@ -113,7 +115,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   const soundButton = createActionButton("sound", "Sound on", "cbp-button cbp-button-compact");
   soundButton.setAttribute("aria-label", "Turn sound effects off");
   preferences.append(themeButton, soundButton);
-  header.append(levelInfo, scoreGroup, preferences);
+  header.append(backLink, levelInfo, scoreGroup, preferences);
 
   const layout = createElement("div", "cbp-game-layout");
   const boardPanel = createElement("section", "cbp-board-panel");
@@ -134,6 +136,9 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   boardPanel.append(canvas, instructions, preview);
 
   const sidePanel = createElement("section", "cbp-side-panel");
+  const objectives = createElement("div", "cbp-objectives");
+  objectives.setAttribute("role", "group");
+  objectives.setAttribute("aria-label", "Level objectives");
   const trayHeading = createElement("h2", "cbp-section-title", "Your pieces");
   const tray = createElement("div", "cbp-piece-tray");
   tray.setAttribute("aria-label", "Current tray");
@@ -162,7 +167,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   status.setAttribute("aria-atomic", "true");
-  sidePanel.append(trayHeading, tray, controls, eraseTargets, status);
+  sidePanel.append(objectives, trayHeading, tray, controls, eraseTargets, status);
 
   const pausePanel = createElement("section", "cbp-state-panel");
   pausePanel.hidden = true;
@@ -218,7 +223,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
     score: current.value,
     bestScore: best.value,
     level,
-    trayProgress,
+    objectives,
     tray,
     status,
     preview,
@@ -258,14 +263,15 @@ function updatePieceButton(
   enabled: boolean,
 ): void {
   const template = getPieceTemplate(piece.templateId);
+  const color = getPieceColor(piece.color);
   const { width, height } = getPieceBounds(piece.cells);
   button.dataset.pieceInstance = String(piece.instanceId);
-  button.dataset.pieceColor = String(["purple", "cyan", "coral", "lime"][piece.instanceId % 4]);
+  button.dataset.pieceColor = piece.color;
   button.disabled = !enabled || piece.consumed;
   button.setAttribute("aria-pressed", String(selected));
   button.setAttribute(
     "aria-label",
-    `Piece ${piece.instanceId % 3 + 1}: ${template.name}, ${template.cells.length} cells${piece.consumed ? ", used" : ""}`,
+    `Piece ${piece.instanceId % 3 + 1}: ${template.name}, ${color.name}, ${template.cells.length} cells${piece.consumed ? ", used" : ""}`,
   );
   button.classList.toggle("is-selected", selected);
   button.classList.toggle("is-consumed", piece.consumed);
@@ -284,7 +290,7 @@ function updatePieceButton(
   }
 
   const label = createElement("span", "cbp-piece-name", template.name);
-  const stateLabel = createElement("span", "cbp-piece-state", piece.consumed ? "Used" : "Ready");
+  const stateLabel = createElement("span", "cbp-piece-state", `${color.name} · ${piece.consumed ? "Used" : "Ready"}`);
   button.replaceChildren(shape, label, stateLabel);
 }
 
@@ -336,7 +342,28 @@ export function renderGameView(
   view.score.textContent = String(state.score);
   view.bestScore.textContent = String(state.bestScore);
   view.level.textContent = `Level ${state.level}`;
-  view.trayProgress.textContent = `${state.completedTraysThisLevel} / ${traysRequired(state.level)} trays`;
+  view.objectives.replaceChildren(...state.objectives.map((objective) => {
+    const color = getPieceColor(objective.color);
+    const item = createElement("div", "cbp-objective");
+    item.dataset.objectiveColor = objective.color;
+    item.setAttribute("aria-label", `${color.name}: ${objective.cleared} of ${objective.target} blocks cleared`);
+    const icon = createElement("span", "cbp-objective-icon", color.pattern);
+    icon.setAttribute("aria-hidden", "true");
+    const name = createElement("span", "cbp-objective-name", color.name);
+    const count = createElement("strong", "cbp-objective-count", `${objective.cleared}/${objective.target}`);
+    const progress = createElement("span", "cbp-objective-progress");
+    progress.setAttribute("role", "progressbar");
+    progress.setAttribute("aria-label", `${color.name} objective progress`);
+    progress.setAttribute("aria-valuemin", "0");
+    progress.setAttribute("aria-valuemax", String(objective.target));
+    progress.setAttribute("aria-valuenow", String(objective.cleared));
+    const fill = createElement("span", "cbp-objective-fill");
+    fill.style.width = `${Math.min(100, objective.cleared / objective.target * 100)}%`;
+    fill.dataset.objectiveFill = "";
+    progress.append(fill);
+    item.append(icon, name, count, progress);
+    return item;
+  }));
 
   const existingButtons = Array.from(view.tray.querySelectorAll<HTMLButtonElement>("[data-piece-instance]"));
   const matchesCurrentTray = existingButtons.length === state.tray.length &&
@@ -386,15 +413,21 @@ export function renderGameView(
 
   if (state.status === "level-complete") {
     view.levelHeading.textContent = `Level ${state.level} complete`;
-    view.levelReward.textContent = state.levelReward
-      ? `Level ${state.level} reward: +1 Rotate, +1 Reverse, +1 Erase${state.levelReward.random.length
+    const completed = state.objectives.map((objective) => {
+      const color = getPieceColor(objective.color);
+      return `${color.name} ${objective.cleared}/${objective.target}`;
+    }).join(", ");
+    const reward = state.levelReward
+      ? ` Reward: +1 Rotate, +1 Reverse, +1 Erase${state.levelReward.random.length
           ? `, plus two random charges: ${state.levelReward.random.map((ability) => ability[0]!.toUpperCase() + ability.slice(1)).join(" and ")}`
-          : ""}. Charges may accumulate.`
-      : `Next up: Level ${state.level + 1}. Your board and score carry forward.`;
+          : ""}.`
+      : "";
+    view.levelReward.textContent =
+      `Objectives complete: ${completed}.${reward} Board, score, and unused pieces carry forward. Continue to Level ${state.level + 1}.`;
   }
   view.recoveryText.textContent = `No unused piece fits. Rotate: ${state.abilityCharges.rotate}; Reverse: ${state.abilityCharges.reverse}; Erase: ${state.abilityCharges.erase}. Use an available ability or end the run.`;
   view.canvas.setAttribute(
     "aria-label",
-    `8 by 8 puzzle board. Level ${state.level}, ${state.completedTraysThisLevel} of ${traysRequired(state.level)} trays, score ${state.score}, best ${state.bestScore}. Use arrow keys to position a selected piece.`,
+    `8 by 8 puzzle board. Level ${state.level}; ${state.objectives.map((objective) => `${getPieceColor(objective.color).name} ${objective.cleared} of ${objective.target}`).join(", ")}; score ${state.score}, best ${state.bestScore}. Use arrow keys to position a selected piece.`,
   );
 }

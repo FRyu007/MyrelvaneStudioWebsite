@@ -26,8 +26,8 @@ const COLORS: Readonly<Record<GameTheme, BoardColors>> = {
     board: "#ffffff",
     empty: "#f5f6fa",
     grid: "#dfe1e9",
-    occupied: ["#8b75ff", "#55c7df", "#ff8c77", "#b9eb6b"],
-    occupiedEdges: ["#6652d4", "#1a7789", "#a34735", "#506d26"],
+    occupied: ["#ef6262", "#55c7df", "#b9eb6b", "#8b75ff"],
+    occupiedEdges: ["#a63e3e", "#1a7789", "#506d26", "#6652d4"],
     valid: "#b9eb6b",
     validEdge: "#32451d",
     invalid: "#ff8c77",
@@ -39,8 +39,8 @@ const COLORS: Readonly<Record<GameTheme, BoardColors>> = {
     board: "#191f2d",
     empty: "#242b3b",
     grid: "#394257",
-    occupied: ["#a996ff", "#66d4e5", "#ff9785", "#c7ef84"],
-    occupiedEdges: ["#7462cb", "#317d8a", "#a94f3d", "#617d38"],
+    occupied: ["#ff8585", "#66d4e5", "#c7ef84", "#a996ff"],
+    occupiedEdges: ["#a94f4f", "#317d8a", "#617d38", "#7462cb"],
     valid: "#c7ef84",
     validEdge: "#29381a",
     invalid: "#ff9785",
@@ -165,8 +165,9 @@ export function drawBoard(
     for (let column = 0; column < BOARD_SIZE; column += 1) {
       const x = column * cellSize + gap;
       const y = row * cellSize + gap;
-      const owner = state.board[row * BOARD_SIZE + column] ?? 0;
-      const paletteIndex = owner === 0 ? 0 : (owner - 1) % colors.occupied.length;
+      const index = row * BOARD_SIZE + column;
+      const owner = state.board[index] ?? 0;
+      const paletteIndex = Math.max(0, Math.min(colors.occupied.length - 1, (state.boardColors[index] ?? 0) - 1));
       drawCell(
         context,
         x,
@@ -177,9 +178,16 @@ export function drawBoard(
         radius,
       );
       if (owner !== 0) {
-        roundedRect(context, x + blockSize * 0.2, y + blockSize * 0.16, blockSize * 0.6, Math.max(1, blockSize * 0.09), 2);
-        context.fillStyle = theme === "dark" ? "#ffffff70" : "#ffffff90";
-        context.fill();
+        const color = state.boardColors[index] ?? 0;
+        const markers = ["", "●", "◆", "▲", "■"];
+        const marker = markers[color] ?? "●";
+        context.fillStyle = theme === "dark" ? "#10131d" : "#ffffff";
+        context.globalAlpha = 0.75;
+        context.font = `700 ${Math.max(7, blockSize * 0.42)}px system-ui, sans-serif`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(marker, x + blockSize / 2, y + blockSize / 2 + blockSize * 0.02);
+        context.globalAlpha = 1;
       }
       if (highlightedPlacementId !== null && owner === highlightedPlacementId) {
         drawEraseOutline(context, x, y, blockSize, colors.eraseHighlight);

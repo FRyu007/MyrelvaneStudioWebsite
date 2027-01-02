@@ -43,6 +43,8 @@ type SoundEffect =
   | "place"
   | "invalid"
   | "clear"
+  | "objective-progress"
+  | "objective-complete"
   | "rotate"
   | "reverse"
   | "erase"
@@ -57,6 +59,8 @@ const SOUND_NOTES: Readonly<Record<SoundEffect, { frequency: number; duration: n
   place: { frequency: 480, duration: 0.075, wave: "triangle" },
   invalid: { frequency: 175, duration: 0.09, wave: "sine" },
   clear: { frequency: 720, duration: 0.12, wave: "sine" },
+  "objective-progress": { frequency: 610, duration: 0.1, wave: "triangle" },
+  "objective-complete": { frequency: 880, duration: 0.16, wave: "sine" },
   rotate: { frequency: 580, duration: 0.075, wave: "triangle" },
   reverse: { frequency: 390, duration: 0.075, wave: "triangle" },
   erase: { frequency: 265, duration: 0.12, wave: "sine" },
@@ -363,6 +367,10 @@ function attemptPlacement(origin: BoardOrigin, event: Event): void {
   const warningMessage = saveWarning ? ` ${saveWarning}` : "";
   if (clearedLineCount > 0) playEffects(event, "place", "clear");
   else playEffects(event, "place");
+  if (Object.values(result.clearedColors).some((count) => (count ?? 0) > 0)) {
+    playEffects(event, "objective-progress");
+  }
+  if (result.completedObjectiveColors.length > 0) playEffects(event, "objective-complete");
   if (result.trayCompleted) playEffects(event, "tray");
   if (result.levelCompleted) playEffects(event, "level");
   if (result.state.levelReward) playEffects(event, "reward");
