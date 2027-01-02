@@ -1,75 +1,58 @@
 # Classic Block Puzzle — Design Specification
 
-**Status:** Proposed design for review; gameplay has not been implemented.
+**Status:** Canonical design for the user-approved limited-transformation, level-based gameplay direction. This is a design document only and does not claim that gameplay is implemented.
 
-**Scope:** One self-contained Classic mode for VYRELM's existing `classic-block-puzzle` catalog entry.
-**Decision labels:** **Confirmed** means fixed by the accepted project/runtime; **Proposed** means the recommended game design awaiting approval; **Unresolved** means a product choice to confirm or tune before implementation.
+**Supersedes:** The previous unlimited-rotation and endless-high-score-only specification. This document is the single active gameplay baseline.
+
+**Scope:** One self-contained Classic mode for VYRELM's existing `classic-block-puzzle` catalog entry. This revision changes no code, shared runtime, catalog, storage service, assets, routes, or dependencies.
+
+**Design principle:** Keep the rules deterministic, learnable, touch-friendly, and explicit. Balance tuning is deferred to playtesting.
 
 ## 1. Game overview
 
-**Proposed:** Classic Block Puzzle is a turn-based, no-gravity board puzzle. The player chooses among three geometric pieces, places them on a 10 × 10 board, and clears every completed row and column. The run continues until none of the remaining tray pieces can fit. There are no timers, lives, levels, currencies, or random scoring bonuses.
+Classic Block Puzzle is a turn-based placement puzzle played on an 8 × 8 board. Place three geometric pieces in any order, completing rows and columns to clear them. There is no gravity: cleared cells remain empty and other pieces never shift. Progress through levels by completing a required number of full three-piece trays. Three limited-use abilities—Rotate, Reverse, and Erase—help recover when no unused piece fits.
 
-The game should feel thoughtful and approachable on touch screens while remaining precise with a mouse or keyboard. Its visual language uses VYRELM's Modern Playful Arcade identity: a light `#F5F6FA` page, `#11172B` text and controls, and restrained purple, lime, coral, and cyan block accents.
+There are no timers, lives, currencies, rerolls, random scoring bonuses, or free piece transformations. A run ends when no current piece has a legal placement, no remaining charge can make a meaningful recovery action, or the player chooses End Run during Recovery. The score continues across levels; only the best score persists between runs.
 
-**Confirmed constraints:** This is the first planned game, not a falling-block game. No gameplay, game module, launcher route, game assets, or registry entry exists yet. The current catalog remains the source of the stable ID and public description; it must not be changed as part of this design phase.
+## 2. Canonical rules
 
-## 2. Core gameplay loop
+| Rule | Baseline |
+|---|---|
+| Board | 8 columns × 8 rows; logical coordinates are `(column, row)` from `(0,0)` through `(7,7)`. |
+| Gravity | None. Empty cells remain empty after a clear or Erase; other pieces never shift. |
+| Piece pool | Exactly the 14 immutable templates in §4. Every template appears once per shuffle-bag cycle. |
+| Initial piece orientation | Each piece starts in the exact template orientation listed in §4. |
+| Normal transformation | No free rotation or mirroring. Rotate and Reverse require and consume a charge when they change the piece's occupied-cell geometry. |
+| Tray | Exactly three distinct piece instances. They may be placed in any order. |
+| Placement | Every transformed piece cell must be in bounds and empty. Occupied cells cannot overlap. |
+| Placed pieces | A placed piece cannot be moved. Erase is the only removal operation and follows §9. |
+| Discard / reroll | Not allowed. Erasing a placed piece never refunds a tray piece. |
+| Refill | Deal a new tray only after all three pieces in the current tray have been successfully placed, except that a completed level defers the next deal until Continue. |
+| Clearing | Detect all full rows and columns from the same post-placement board snapshot; clear their cell union simultaneously. No gravity or cascades. |
+| Level progress | A completed tray counts only after all three of its pieces have been successfully placed. Score and line clears do not independently advance a level. |
+| New-run abilities | Rotate 0, Reverse 0, Erase 0. |
+| Ability cap | At most 3 stored charges of each ability. |
+| Persistence | Persist only the best score and explicit theme/sound preferences using the existing scoped storage. Level, tray, board, seed, bag, and charges are run-session state. |
 
-1. Start a new run with an empty board, score zero, the persisted best score, and a newly seeded three-piece tray.
-2. Select one of the three unused pieces. The player can rotate it before placement.
-3. Show a placement preview as the player moves over the board. Commit only a fully valid placement.
-4. Consume that exact tray piece once. Detect completed lines from the board after placement, clear all qualifying rows and columns simultaneously, and calculate the score.
-5. If any unused piece in the current tray has any valid placement, let the player continue choosing from that tray. If the tray is empty, deal the next three-piece tray, then check it.
-6. End the run only when no remaining piece can be placed anywhere in any permitted orientation. Offer the final score, best score, and a restart action.
+## 3. Placement and turn transaction
 
-There is no gravity, falling, automatic board compaction, time pressure, or requirement to place pieces in tray order.
+1. Select an unused piece from the current tray. Its current normalized cell offsets reflect only transformations successfully purchased with charges.
+2. Show a candidate preview. A placement is legal only if every translated cell is in bounds and empty.
+3. Before mutation, validate that the game is in normal Playing mode, the piece instance belongs to the active tray and is unused, and the origin is an integer board coordinate. A rejected request changes no board cell, score, best score, tray state, level progress, or charge inventory.
+4. Allocate a new run-local placement ID and place every piece cell with that ID on a temporary post-placement board. Do not expose a partially written placement.
+5. From that complete board, identify the full-row set and full-column set before clearing any cell.
+6. Clear the union of cells covered by those sets simultaneously. A row/column intersection is mutated once; both lines still count toward scoring. Remove ownership only from cells actually cleared, retaining the identity of any partially surviving placed piece.
+7. Add exactly the placement score in §6. Update the best score and persist it only if the resulting score exceeds the loaded best.
+8. Mark exactly that tray piece consumed. Do not refill an individual slot.
+9. If all three tray pieces have now been placed, mark that tray complete exactly once and increment the completed-tray count for the current level. Erasing a placed piece never rolls this progress back.
+10. If the required tray count for the level has been reached, complete the level as in §8. Otherwise, when the tray is exhausted, deal its replacement before checking for legal placements.
+11. Check every unused piece in the active tray in its current transformed orientation. If any piece fits, remain in Playing. If none fit, enter Recovery as in §10.
 
-## 3. Detailed rules
+Commit the accepted board, cell ownership, placement record, score, consumed-piece state, level/tray state, best score, and game mode as one logical state transition. Revalidate placement at commit even if the preview was valid. Serialize input so one piece cannot be placed twice.
 
-### Board occupancy
+## 4. Original piece templates
 
-- The board is exactly 10 columns by 10 rows.
-- Each cell is either empty or occupied; occupied cells never overlap.
-- Pieces stay where placed unless their cell is removed by a completed row or column.
-- Cleared spaces remain empty. Other cells do not shift or fall.
-- Placement is atomic: validate every piece cell first. If any cell is outside the board or already occupied, change nothing—not the board, score, tray, high score, or turn state.
-
-### Tray and piece use
-
-- Exactly three pieces are available at a time.
-- Pieces may be placed in any order. A successful placement consumes one unique piece instance; it cannot be selected or placed again.
-- Invalid attempts do not consume a piece.
-- Do not refill an individual slot after a placement. Refill all three slots only after all three current pieces have been used.
-- A piece that cannot fit may remain in the tray while another piece can still be placed. Do not discard it automatically.
-
-### Rotation
-
-**Proposed:** Rotation is allowed in 90-degree clockwise steps, any number of times, before placement. Rotation is free, does not alter the board, and does not consume a turn. Reflection/mirroring is not allowed. Normalize each rotated shape to its top-left bounding-box origin and deduplicate equivalent orientations (for example, a square has one unique orientation).
-
-**Alternative considered:** Fixed orientations make the rules and inputs simpler, but can make a piece unusable when its rotated form would fit. Free rotation is recommended for a mobile-first puzzle because it gives the player a useful control without adding a resource or hidden rule.
-
-### Line clearing
-
-- Evaluate the board only after all cells of a valid piece have been placed.
-- A row qualifies when all 10 cells in that row are occupied. A column qualifies when all 10 cells in that column are occupied.
-- Identify every qualifying row and column from the same post-placement snapshot, then clear their union in one operation.
-- A cell at a row/column intersection is physically cleared once, even though both completed lines count toward the line total.
-- Clearing is simultaneous: clearing a row cannot cause a different row or column to become complete in a second pass.
-- Do not apply gravity, cascade checks, or chain bonuses.
-
-**Alternative considered:** Row-only clearing is familiar and slightly simpler. Clearing both rows and columns gives the 10 × 10 board more placement patterns and makes the game distinct while remaining easy to explain.
-
-## 4. Board and piece specifications
-
-### Board geometry
-
-**Proposed:** Use 10 × 10 cells, with board coordinates `(row, column)` from `(0,0)` through `(9,9)`. Each cell has the same square logical dimensions. The board scales as a single canvas surface and never scrolls horizontally.
-
-**Alternative considered:** An 8 × 8 board offers larger touch cells but less room for long shapes and multi-line setups. A 10 × 10 board better supports the chosen piece sizes; its exact feel should be checked on narrow phones during implementation.
-
-### Piece templates
-
-Coordinates below are `(column, row)` offsets from the piece's normalized top-left corner. Each shape is connected by shared edges. Rotate the template to obtain its permitted orientations; do not generate different geometry at runtime.
+Coordinates in this table are `(column, row)` offsets from each template's normalized top-left origin. Preserve these exact 14 connected templates; do not generate or remove geometry at runtime.
 
 | Size band | Template | Occupied offsets |
 |---|---|---|
@@ -88,211 +71,315 @@ Coordinates below are `(column, row)` offsets from the piece's normalized top-le
 | Large | P | `(0,0)`, `(1,0)`, `(0,1)`, `(1,1)`, `(0,2)` |
 | Large | U | `(0,0)`, `(2,0)`, `(0,1)`, `(1,1)`, `(2,1)` |
 
-These are original geometric specifications, not copied artwork. The names identify shapes only; rendered pieces use simple cells rather than letters or branded symbols.
+Templates are immutable. Normal play never rotates or mirrors these coordinates. For the Rotate ability, transform the selected piece's current `(x,y)` cells clockwise with `(height - 1 - y, x)`, then normalize minimum x and y to zero. For Reverse, mirror the current piece left-to-right with `(width - 1 - x, y)`, then normalize. These operations apply to the current transformed geometry, so their action order is preserved. Neither operation may mutate a template definition.
 
-### Piece generation
+## 5. Deterministic seeded shuffle bag
 
-**Proposed:** Each tray contains one small, one medium, and one large piece, in a shuffled display order. Maintain a separate shuffled cycle bag for each size band. A draw removes one template from that band's bag; reshuffle that bag only when exhausted. This gives each tray a size mix, avoids repeats within a band's cycle, and prevents a tray from containing three large pieces.
+Use one bag containing all 14 template IDs. For each bag cycle, initialize it with each ID exactly once and shuffle it using Fisher–Yates driven by a versioned 32-bit PRNG (Mulberry32 is the baseline). Draw sequentially from the shuffled order. When all 14 entries have been drawn, create and shuffle a new full bag using the continuing PRNG state. Do not use separate size-band bags or force a size mix in each tray.
 
-Use an injected 32-bit seed and a small documented deterministic PRNG (recommended: Mulberry32) for bag shuffles and tray order. Production obtains a seed from `crypto.getRandomValues`; a `Math.random`-derived seed is acceptable only as a fallback for seed creation. Tests inject fixed seeds. The PRNG algorithm and bag ordering must be stable for a given implementation version.
+A tray consists of the next three draws. Its contents and order are fixed until all three piece instances have been placed. A bag boundary may occur inside a tray; draws continue from the next shuffled cycle without special casing. A template can recur in a tray only if the prior bag cycle was exhausted before that draw. Rotate and Reverse change only a current piece's geometry; Erase changes only board ownership. None of these actions redraws a piece or advances the bag.
 
-**Alternative considered:** Uniformly drawing three shapes from one pool is simpler but can produce a hand dominated by difficult large pieces. A size-balanced hand is recommended for fairness and for early mobile play. It does not guarantee every piece is placeable; normal board constraints still apply.
+Template IDs are stable slugs for the names in §4 (`dot`, `domino`, `tri-line`, `tri-corner`, `i`, `o`, `t`, `j`, `l`, `s`, `z`, `x`, `p`, `u`); §4 order is the initial unshuffled bag order. Define Mulberry32 exactly as follows:
 
-## 5. Scoring system
+```text
+state = (state + 0x6D2B79F5) >>> 0
+let t = state
+t = Math.imul(t ^ (t >>> 15), t | 1)
+t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+return (t ^ (t >>> 14)) >>> 0
+```
 
-**Proposed deterministic formula:**
+The operators are JavaScript's 32-bit bitwise XOR, OR, unsigned right shift, and `Math.imul`. For Fisher–Yates, iterate `i` from 13 down through 1 and swap the item at `i` with `j`, where `j` is the next uniform integer in `[0,i]` from that PRNG. Let `range = i + 1`, `limit = floor(2^32 / range) * range`; draw unsigned values until one is less than `limit`, then set `j = value % range`. Continue the same PRNG state across bag refills; do not reseed each cycle.
 
-- Award **1 point for each cell in a successfully placed piece**.
-- Let `L` be the number of completed rows plus completed columns detected from the same post-placement board snapshot.
-- Award a line-clear bonus of `10 × L + 5 × L × (L − 1)` points.
-- Total points for the action are the placement points plus the line-clear bonus.
-- An invalid placement, rotation, selection, pause, or restart earns no points.
-- No streak, speed, shape-size, combo, or hidden bonus is awarded.
+The run state includes the initial seed, generator version, PRNG state, bag order, draw index, reward-generator seed/state, current tray, and transformed piece geometry. Given the same seed, generator version, reward-generator version, and ordered game actions—including ability actions—the bag draws and complete game state must be identical. Reward selection uses an independent stream derived from the run seed; it must not consume or reseed the piece shuffle state.
 
-Examples: a 4-cell piece with no clear earns 4 points; clearing one line adds 10; clearing two lines adds 30; clearing three lines adds 60. When a row and column both clear, both count in `L`, including their shared intersection only once in the board mutation.
+Production creates one run seed with `crypto.getRandomValues` when available. If it is unavailable, hash the UTF-8 bytes of `${Date.now()}:${counter}` with 32-bit FNV-1a (offset basis `0x811C9DC5`, prime `0x01000193`) to form the seed; `counter` increments for each run in the current page. This fallback is for run variation, not security. Randomness is used only to choose the initial seed, never to draw pieces or score. Do not call `Math.random`. Tests inject fixed seeds and assert exact reproducible sequences. Any future change to the PRNG or shuffle algorithm requires an explicit generator-version change.
 
-This formula is deliberately integer-only and makes simultaneous clears valuable without introducing a second scoring rule. Keep score as a non-negative safe integer; if a defensive maximum is needed, stop increasing at `Number.MAX_SAFE_INTEGER` rather than wrapping.
+## 6. Scoring
 
-## 6. Game-over conditions
+For one successful placement:
 
-After line clearing and tray updates, search every unused piece in the active tray:
+- Placement points are one point per occupied cell in the placed piece.
+- Let `L` be the total number of full rows plus full columns found before clearing.
+- The line-clear bonus is:
 
-1. Enumerate its distinct rotations.
-2. Test every in-bounds top-left board origin.
-3. A piece is placeable if at least one orientation/origin has all its cells in bounds and empty.
-4. Continue if any remaining piece is placeable. Otherwise transition to game over.
+  `10 * L + 5 * L * (L - 1)`
 
-When all three tray pieces have been used, generate the next tray before checking it. Game over occurs if none of those three pieces has any valid placement. Check every remaining piece—not only the selected piece or the next tray slot. Do not consume a piece during this search.
+- Total placement score is:
 
-There is no separate “board full” heuristic: the placement search is authoritative. A full board with no line clear naturally produces game over.
+  `placedCellCount + lineClearBonus`
 
-## 7. User controls
+| Cleared lines `L` | Bonus |
+|---:|---:|
+| 1 | 10 |
+| 2 | 30 |
+| 3 | 60 |
+| 4 | 100 |
 
-### Touch and tablet
+A simultaneous row and column clear contributes two lines to `L`, even at their intersection. The intersection cell is cleared once in the board mutation, not twice. Count lines, not unique cleared cells. An action clearing zero lines earns only its placed-cell points.
 
-- Tap a tray piece to select it; tap a board cell to preview/place its normalized top-left at that cell.
-- Drag a tray piece onto the board as an alternative. The preview follows the pointer and snaps to the nearest cell.
-- Provide an explicit **Rotate** button with a comfortably large touch target (at least 44 CSS pixels). Tapping the selected piece may also rotate only if that behavior is clearly taught; it is not required.
-- Invalid drops leave the selected piece available and announce why placement was rejected.
-- Use pointer events and capture only during an active drag. Disable browser touch scrolling on the dragged piece/board gesture surface only as needed; preserve page scrolling elsewhere.
+Invalid placement, selection, ability use, pause, level completion, and restart award no points. Erasing a piece never refunds its placement points or line-clear points. No combo, streak, speed, level, ability, shape-size, or hidden bonus applies. Keep score a non-negative safe integer; if a defensive maximum is needed, saturate at `Number.MAX_SAFE_INTEGER` rather than wrap.
 
-### Mouse
+## 7. Special abilities and charge inventory
 
-- Click a tray piece to select, then click a board cell to place, or drag and drop.
-- Hover/move previews the candidate location. A drop/click commits only if the preview is valid.
+There are exactly three abilities. All may be used during Playing or Recovery when their eligibility and charge checks pass. No ability works while paused, before the run starts, during the level-complete screen, or after game over.
 
-### Keyboard
+| Ability | Effect | Charge cost |
+|---|---|---:|
+| **ROTATE** | Rotate one selected, unused current-tray piece clockwise by 90 degrees. It is a transformation, not a free placement option. | 1 per successful geometry change |
+| **REVERSE** | Mirror one selected, unused current-tray piece horizontally, left-to-right. It is not a 180-degree rotation. | 1 per successful geometry change |
+| **ERASE** | Remove every surviving board cell owned by one selected, previously placed piece instance. | 1 per confirmed piece instance |
 
-- Focusable board canvas with an accessible name and concise instructions.
-- `1`, `2`, `3`: select the corresponding available tray slot.
-- Arrow keys: move the placement origin one board cell.
-- `R`: rotate the selected piece clockwise.
-- `Enter` or `Space`: attempt placement at the current preview origin.
-- Escape/pause is owned by the outer session shell, which holds the `GameHost` and calls `pause()`/`resume()`. The game module's `pause()`/`resume()` hooks respond to those host actions.
-- Do not trap focus. Keep controls reachable in a logical order, and return focus to the game surface after dismissing overlays when appropriate.
+### Transformation rules
 
-**Confirmed integration detail:** `GameContext.lifecycle` exposes state, completion, and state subscriptions; it does not expose host pause/resume methods. The launcher/session shell must retain the `GameHost` instance and bind the pause control and Escape shortcut to that instance. Do not change the shared contract to implement this design.
+- Normal pieces always begin in the exact §4 template orientation. No free rotation or mirror is allowed.
+- ROTATE and REVERSE affect only one selected, unplaced piece in the current tray. They do not change the board, score, tray membership, level progress, bag order, or draw index.
+- Apply each transformation to the piece's current normalized cell offsets, then normalize again. Repeated ROTATE or REVERSE actions are allowed only while charges remain.
+- Compare the resulting normalized occupied-cell set with the current set. If the geometry is identical (for example, rotating a square or reversing a symmetric piece), report no change and consume no charge. A failed, unavailable, or no-effect action changes no state.
+- For a successful transformation, validate the piece and charge, compute the complete new geometry, consume exactly one charge, and commit both atomically. Recalculate legal placements afterward. A transformed piece need not be immediately placeable for the transformation to count as successful.
+- Transformations are part of the deterministic run state. The same seed and ordered actions must yield the same piece geometry and charge inventory.
 
-**Proposed screen-action bridge:** Mark Start, Pause, Resume, and Restart buttons with a small `data-game-action` value. The outer shell installs one delegated click listener on the game container and calls the matching `GameHost` method; it owns any restart confirmation. This uses the existing container and host without adding a shared service or changing `GameContext`.
+### Initial inventory and rewards
 
-## 8. UI screen descriptions
+At the start of every new run:
 
-### Ready / new run
+| Ability | Initial charges |
+|---|---:|
+| ROTATE | 0 |
+| REVERSE | 0 |
+| ERASE | 0 |
 
-Show the game title, one short instruction (“Place pieces to complete rows or columns.”), the empty 10 × 10 board, score, best score, three-piece tray, and a clear Start action. The action is marked for the outer session shell to call `GameHost.start()`; do not accept placements before the module's `start()` hook runs.
+There is no maximum stored-charge cap. Inventory values are non-negative safe integers and may grow across the run.
 
-### Playing
+Completing level 10, 20, 30, 40, and each subsequent multiple of 10 awards exactly `+1 ROTATE`, `+1 REVERSE`, and `+1 ERASE`. The first reward is for completing level 10, not for entering it.
 
-Keep the board central and fit it within the viewport width. Display current score and best score above it; show the three tray pieces below or beside it according to available width. Include selection state, Rotate, and Pause controls. Pause is marked for the outer session shell to call `GameHost.pause()`. Keep the current-piece and valid/invalid preview state legible without relying on color alone.
+Completing level 50, 100, 150, 200, and each subsequent multiple of 50 additionally awards two usable charges. Each bonus independently selects one of ROTATE, REVERSE, or ERASE using a separate deterministic reward PRNG stream. The two selections may match. For example, level 50 can award one ROTATE and one ROTATE, or one ERASE and one REVERSE.
 
-### Pause
+At a level that is both a 10-level and 50-level milestone:
+1. Award +1 ROTATE.
+2. Award +1 REVERSE.
+3. Award +1 ERASE.
+4. Independently award the two 50-level random charges.
+5. Present all five usable charge awards together; a level with no 50-level bonus shows the three standard awards.
 
-Use a simple overlay or panel with “Paused,” **Resume**, and **Restart** actions. Pause blocks placement input but preserves board, score, tray, and seed in memory. Resume is marked for the shell to call host `resume()`. A visibility-triggered host pause uses the same paused presentation; returning to visible resumes only when the host recorded that it had automatically paused the running session.
+Apply the complete reward exactly once as part of the atomic level-completion transition. The reward stream must use an independent seed derived from the run seed and must never advance or reseed the 14-template shuffle bag. Given the same seed and ordered actions, the reward selections are identical. Charges persist across levels within the run. Starting a new run resets all three inventories to zero.
 
-### Game over
+## 8. Levels and completed trays
 
-Show “No available pieces fit,” final score, best score, and **Play again**. If the run set a new best, label it in text as a new best. The module renders this state and calls `context.lifecycle.complete()`; the Play again action is delegated to the shell, which reinitializes the completed host with a fresh seed and starts a new run. Do not display a fake “continue” or offer a piece reroll.
+The run starts at level 1 with zero completed trays in that level. Its required completed trays are:
 
-### Restart confirmation
+`traysRequired(level) = min(6, 2 + floor((level - 1) / 10))`
 
-**Proposed:** Restarting an active run with a non-zero score requires a small confirmation dialog (“Restart this run?”). No confirmation is needed before the first placement or from the game-over screen. This avoids accidental loss on touch while keeping restarts quick.
+| Levels | Completed trays required per level |
+|---|---:|
+| 1–10 | 2 |
+| 11–20 | 3 |
+| 21–30 | 4 |
+| 31–40 | 5 |
+| 41 onward | 6 |
 
-After confirmation, the shell ends the current host session, reinitializes it with a new run seed, then starts it. From game over, it can reinitialize and start directly because the prior run is already completed.
+A tray is completed only when all three of its pieces have each been successfully placed. Selecting, transforming, attempting an invalid placement, or erasing a placed piece does not complete or undo a tray. No piece can be discarded or replaced early.
 
-## 9. Visual specifications
+When a placement consumes the third piece:
 
-- Use the existing VYRELM palette and typography; do not introduce downloaded fonts, stock images, a game engine, or an external icon pack.
-- Page/canvas surround: `#F5F6FA`; primary text and controls: `#11172B`; use `#8B75FF`, `#B9EB6B`, `#FF8C77`, and `#55C7DF` for block and state accents.
-- Draw the board with Canvas 2D: subtle cell boundaries, consistent gutters, softly rounded block corners, and restrained depth. Keep decorative effects subordinate to the board.
-- Render empty, occupied, selected, valid-preview, invalid-preview, and line-clear states with distinct outlines/patterns as well as color. Use text/icon status announcements such as “Valid placement” and “This piece overlaps an occupied cell.”
-- The tray should use semantic HTML buttons with accessible names and small geometric previews. Score, best score, pause, rotate, and restart controls should be real text/HTML controls, not text baked into the canvas.
-- A board clear may use one short highlight/fade (about 100–160 ms), then remove the union of lines. Lock placement input during that brief resolution. With reduced motion enabled, clear immediately with no scale, bounce, shake, or sweeping effect.
-- Scale the square canvas responsively; at the narrowest supported widths, prioritize an unobstructed board and controls over decorative margins. Use at least 44 CSS-pixel targets for buttons and tray controls. The board itself is a continuous pointer surface, not 100 separate DOM buttons.
-- Announce score changes, placement rejection, line clears, pause, and game over through a restrained live region. Avoid announcing every pointer-move preview.
+1. Mark that tray complete exactly once and increment the current level's completed-tray count.
+2. If the count reaches `traysRequired(currentLevel)`, complete the level immediately. Preserve the board, score, seed, PRNG state, bag order/draw index, and ability charges, apply any milestone reward once, reset the completed-tray counter to zero, and enter Level Complete. Keep the exhausted tray visible until Continue; do not draw the next tray yet.
+3. Otherwise, draw the next three-piece tray from the same shuffle bag, then evaluate its legal placements and enter Playing or Recovery.
 
-## 10. Technical architecture
+Level Complete shows the completed level and the next level. Continue advances to that next level and deals its tray without clearing or changing the board, score, PRNG state, shuffle bag, or unspent charges. A milestone completion also presents a distinct reward screen/panel showing the three standard awards and, for multiples of 50, both randomized awards before Continue. The line-clearing score does not determine level completion, and level completion adds no score.
 
-### Data model
+## 9. Placed-piece ownership and ERASE
 
-- `Board`: fixed-length 100-cell `Uint8Array`; `0` is empty and `1` is occupied.
-- `PieceTemplate`: immutable ID, size band, and normalized list of integer `(column,row)` offsets.
-- `PieceInstance`: unique run-local instance ID, template ID, current rotation, and consumed/available state. Derive oriented cells from the template and rotation; do not mutate the template.
-- `Tray`: three piece instances, each with a unique ID. Track consumed instances explicitly so stale UI events cannot place one twice.
-- `RunState`: board, tray, score, best score, seed/PRNG state, lifecycle-facing status, and optional current preview. Preview is transient and never mutates the board.
+Assign a unique, monotonically increasing, run-local placement ID to each successfully placed piece. Store that ID in every board cell occupied by the placement; use `0` for an empty cell. A fixed-length 64-cell numeric typed array such as `Uint32Array` can hold these owner IDs. Never reuse a placement ID during a run.
 
-### Pure placement and clearing transaction
+Keep a placed-piece record while at least one board cell still carries its ID. A line clear sets only the cleared cells to empty. If some cells survive, the piece remains one identifiable placed instance with the same ID; if none survive, it is no longer an Erase candidate. Track or derive each record's surviving cells from board ownership.
 
-For a placement request, first verify that the instance belongs to the active tray and is unused. Resolve its normalized orientation, validate integer origin and every translated cell for bounds and emptiness, and return invalid without mutation if any check fails. For a valid request, apply the cells to a temporary board snapshot; find all full rows and columns from that snapshot; clear any cell whose row or column is in the completed-line sets; then commit the cleared board, consume the piece, and update score as one transaction. This ordering prevents partial placement and ensures simultaneous line detection.
+ERASE is available in Playing and Recovery when the player has an Erase charge and at least one placed-piece instance has surviving cells:
 
-The line search is bounded by the 10 × 10 board: inspect 10 rows and 10 columns, each with 10 cells. Clear at most 100 cells in one pass. The game-over scan is also bounded: at most three pieces × four rotations × 100 origins × five cells per candidate, before symmetry deduplication.
+1. Enter Erase selection mode. The player selects a surviving cell or an equivalent accessible placed-piece entry.
+2. Highlight every surviving board cell with that placement ID using a visible outline/pattern and accessible text, not color alone.
+3. Show a confirmation dialog naming the piece and number of surviving cells. Cancel returns to the prior mode with no state change or charge cost.
+4. On confirmation, revalidate the charge and placement ID, clear all and only the cells owned by that ID in one atomic state transition, remove its placed-piece record, and consume exactly one Erase charge.
+5. Do not refund score, any tray piece, completed-tray progress, level progress, or previously used abilities. Erase does not trigger scoring, line clears, or bag draws. Recalculate legal placements and remain in or leave Recovery as specified in §10.
 
-### Rendering and input
+An instance with zero surviving cells cannot be selected. A successful Erase is never a rollback of the placement transaction.
 
-- Use the provided `GameContext.canvas` for the board and a small semantic DOM subtree for tray/buttons/status.
-- Render the board on initialization, resize, selection/preview change, placement, line clear, and state transition only. Do not run a permanent animation loop.
-- Scale the canvas backing store to CSS size times `min(devicePixelRatio, 2)`; use `ResizeObserver` when available and register observers/listeners through `context.resources`.
-- Convert pointer coordinates to board coordinates using the canvas bounding rectangle and logical cell size. Use the same pure placement validator for preview and commit; commit revalidates to avoid stale preview races.
-- Support tap-select/tap-place and drag/drop through pointer events. Keyboard commands target the same selection, rotation, preview, and placement functions as touch/mouse.
-- Keep all event listeners, resize observers, and any short-lived clear timer registered with `context.resources`. Use `context.signal` to stop asynchronous initialization when disposed.
+## 10. Recovery and game over
 
-### Lifecycle integration
+Use explicit internal game modes: `ready`, `playing`, `recovery`, `level-complete`, `paused`, and `game-over`. These are game-module states; they do not add or replace shared runtime lifecycle states.
 
-The future game module is loaded only through an explicit `GameRegistry` dynamic loader after the player requests the game. It implements the existing `GameModule` contract:
+After each successful placement and any required tray deal, inspect every unused piece in the current tray in its **current orientation**:
 
-- `initialize(context)`: set up canvas, initial state, controls, storage read, and draw the ready screen.
-- `start()`: enable gameplay input and begin the run.
-- `pause()` / `resume()`: block/unblock gameplay input and render the matching overlay.
-- `complete()`: handle a host-driven `GameHost.end()` idempotently. For natural game over, the module renders the results itself, then calls `context.lifecycle.complete()`; that context method marks lifecycle state but does not invoke the module's `complete()` hook.
-- `dispose()`: stop accepting input and release owned resources; registered cleanup remains safe if repeated.
+- If at least one piece has a legal placement, enter or remain in Playing.
+- If no unused piece fits, enter Recovery. Block ordinary placement input until a legal placement becomes available.
+- If the tray was just completed and the level is complete, Level Complete takes precedence; do not enter Recovery for an exhausted tray.
 
-The shell uses `GameHost` methods for start/pause/resume/end/dispose. The module uses `context.lifecycle.complete()` to signal natural game over and subscribes to lifecycle state as needed. Host visibility handling remains authoritative; do not add a second document visibility listener in the game module.
+During Recovery, show a clear explanation and the current score, level/tray progress, available pieces, and charge inventory. The player may:
 
-## 11. Storage requirements
+- Use any available ROTATE or REVERSE action that changes an unused current-tray piece's geometry.
+- Use ERASE on any eligible previously placed piece.
+- Choose End Run.
 
-- Read/write only through `context.storage`; do not access `localStorage` directly.
-- Store best score in the game's `progress` area under key `best-score`, schema version `1`, as a non-negative safe integer.
-- Load best score during `initialize`; malformed, absent, or unavailable storage uses `0` and the shared storage warning behavior.
-- Write only when the current score exceeds the loaded best. Do not persist the live board, current tray, seed, personal information, or cloud data in this initial version.
-- Storage access/quota failure must not stop a run. Keep the current in-memory best for the session and communicate persistence failure only through the existing warning/result mechanism where the UI can present it.
-- Do not duplicate settings or audio preference persistence; use `context.settings` and `context.audio`.
+After each successful ability action, recalculate legal placements. Return to Playing immediately if at least one current piece now fits; otherwise remain in Recovery if another usable ability action exists.
 
-## 12. Edge cases
+A recovery action is **usable** only when its charge is positive and it can make an actual state change:
 
-- Piece origin is on the last row/column but some shape cells extend beyond the board: invalid; no state changes.
-- A candidate overlaps one occupied cell after several empty cells: reject the whole placement.
-- A row and column clear together: detect both before clearing; count both lines, clear their union once.
-- A piece's rotated bounding box changes width/height: normalize before candidate validation and preview.
-- Symmetric pieces rotate to a duplicate orientation: skip duplicate orientations in previews and game-over search.
-- Two rapid taps/drags attempt the same tray instance: serialize input during commit/clear and reject any already-consumed instance.
-- A tray piece becomes unplaceable after another piece is played: keep it available; continue only while at least one remaining piece can fit.
-- All current tray pieces are consumed: deal the next batch before game-over evaluation.
-- The new tray has no valid placement: end immediately and preserve the already-earned score.
-- Pause/visibility change occurs during a clear animation: finish the pending board transaction deterministically, then show pause; never clear twice.
-- Restart occurs during initialization, animation, or game over: abort/clean the old session through the host before starting the new seed/run.
-- Storage is blocked, malformed, or full: continue with in-memory score and best; never fail initialization solely because storage failed.
-- Reduced motion changes between runs: read shared settings at initialization and avoid the clear animation when enabled.
-- A pointer is canceled, leaves the board, or releases outside: do not place; keep the piece selected for tap-to-place.
-- Browser resize or device rotation changes the canvas size: redraw from logical board state without changing board cells or coordinates.
+- ROTATE: at least one unused current-tray piece changes geometry after a clockwise turn.
+- REVERSE: at least one unused current-tray piece changes geometry after a horizontal mirror.
+- ERASE: at least one placed-piece instance has one or more surviving cells.
 
-## 13. Testable acceptance criteria
+Do not treat a zero-charge action or a symmetry no-op as usable. If Recovery has no legal placement and no usable ability action, enter Game Over. Do not end the run merely because ordinary placements are unavailable while a usable ability remains. End Run is an explicit voluntary exit from Recovery and may be chosen even when charges remain.
+
+Game Over shows final score, best score, the reason the run ended, and New Run. Signal natural completion through the existing `context.lifecycle.complete()` contract. A new run gets a fresh seed, empty board, level 1, score 0, initial tray, and zero ability charges; the stored best score remains.
+
+## 11. Screens, controls, and accessibility
+
+### Required game information and screens
+
+- **Ready / new run:** title and concise instructions, empty board, score 0, loaded best score, Level 1, `0 / 2` completed trays, initial three-piece tray, and all three abilities showing zero charges.
+- **Playing:** current level; completed/required tray count; score and best; all three current tray pieces; Rotate, Reverse, and Erase controls with their charge counts; board; and concise placement/ability feedback.
+- **Recovery:** explanation that no current piece fits; the eligible current pieces and placed-piece Erase targets; available ability charges; accessible End Run control.
+- **Level Complete:** completed and next level, preserved score/board, and Continue. At a milestone, also show the reward screen/panel, including charges added and rewards discarded at cap.
+- **Paused:** preserve the exact prior internal mode and all run state; Resume returns to Playing, Recovery, or the prior Level Complete presentation as applicable.
+- **Game Over:** final score, best score, reason, and New Run. Do not require redundant restart confirmation after game over.
+- **Erase confirmation:** accessible confirmation/cancel controls, piece identity, surviving-cell count, and a visible highlight of every cell that would be removed.
+
+Each ability control has a persistent name, concise explanation, and visible charge count. Clearly state “No charges” at zero; explain when a charged ability has no eligible target or would make no geometry change. Do not communicate availability, selection, validity, or Erase ownership by color alone.
+
+### Input
+
+- Touch and mouse: select a tray piece, use the visible Rotate or Reverse control, then tap/click a board cell to place using that cell as the normalized top-left origin; drag-and-drop is also supported.
+- Erase: activate Erase mode, select a placed instance by a surviving cell or accessible instance entry, review the highlighted cells, then confirm or cancel.
+- Keyboard: Tab/Shift+Tab reach every control; Enter/Space activate focused controls; arrow keys move the selected-piece placement preview one cell; Enter/Space commits only a valid placement; Escape cancels the current selection or Erase selection. The visible Rotate control spends one Rotate charge—there is never free keyboard rotation. Other abilities remain operable through their visible, keyboard-focusable controls.
+- All input paths use the same validation, transformation, ownership, charge, and state-transition functions. Canceling an Erase selection or invalid placement never spends a charge.
+- Provide visible focus states, accessible names, restrained live announcements for placements, score, charges, level transitions, Recovery, and game over. Do not announce every pointer-move preview. Do not trap focus; return focus appropriately after a dialog or screen transition.
+
+Respect `prefers-reduced-motion` and shared reduced-motion settings. Any optional line-clear presentation may briefly highlight the already-determined lines for 100–160 ms, then clear the same cell union; lock input during it. With reduced motion enabled, clear immediately with identical board, ownership, score, and progression results.
+
+## 12. Responsive and visual design
+
+Use the existing VYRELM Modern Playful Arcade identity: `#F5F6FA` page background, `#11172B` primary text and controls, and restrained `#8B75FF`, `#B9EB6B`, `#FF8C77`, and `#55C7DF` accents. Use system fonts, CSS, Canvas 2D, and semantic HTML only; no downloaded fonts, stock imagery, game engine, or icon package.
+
+The Classic interface supports two complete themes. Light uses `#F5F6FA`, `#191D2C`, `#707587`, `#FFFFFF`, and the four arcade accents. Dark uses `#10131D`, `#191F2D`, `#242B3B`, `#394257`, `#F4F5FA`, `#A7B0C0`, `#A996FF`, `#C7EF84`, `#FF9785`, and `#66D4E5`. Initial theme follows `prefers-color-scheme` only when no manual choice is stored. A visible theme toggle persists the manual choice through namespaced game preferences and never mutates game state. Canvas colors switch with the theme.
+
+The game also exposes a sound-effects toggle. Procedural Web Audio sounds cover placement, invalid placement, line clearing, Rotate, Reverse, Erase, tray completion, level completion, rewards, pause, resume, and game over. Audio initializes only after a trusted user gesture and uses existing shared effects settings and effects volume. Browser or Web Audio failure never interrupts gameplay.
+
+Support viewports down to **320 CSS pixels**:
+
+- Constrain the square board to available content width, for example `min(100%, 28rem)`. Use responsive sizing, not a fixed desktop width. Never crop the board or create horizontal page overflow.
+- Keep eight equal-width columns and square cells at every size. Map pointer coordinates from the current canvas bounding rectangle to logical board coordinates.
+- Scale the canvas backing store to CSS size × `min(devicePixelRatio, 2)`; redraw from logical state on resize/orientation change without changing board ownership.
+- Keep three distinguishable tray slots, level/tray progress, score/best, and ability inventory readable. Stack controls and tray around the board at narrow widths instead of clipping text.
+- All tray and ability controls, including Erase selection/confirmation, have touch-friendly targets of at least 44 × 44 CSS pixels. Keep the entire board visible and input-accurate.
+- Distinguish empty cells, ownership groups, valid/invalid previews, and selected Erase cells using borders, patterns, labels, or shapes as well as color.
+
+## 13. Pause, restart, and shared runtime
+
+Use the existing Game Host, game contract, lifecycle, resource scope, registry, settings, and audio interfaces. Do not add a separate pause framework or change shared infrastructure for this design.
+
+The host lifecycle remains authoritative. The module's internal mode tracks Playing, Recovery, Level Complete, and other screens while the host is active. Pause prevents board and ability input and preserves board ownership, score, best score, level, completed-tray count, tray, seed, PRNG/bag state, transformed piece geometry, placement IDs, and charges. Store the exact pre-pause internal mode; Resume restores it, including Recovery or a level-complete/reward presentation. Host visibility pause/resume uses the existing runtime behavior.
+
+Restart a run immediately if no meaningful progress has occurred. Define meaningful progress as at least one successfully placed piece; erasing that piece never clears the run's progress flag. If the active run has progress, confirm before discarding it. After game over, New Run starts without redundant confirmation. A confirmed restart disposes/ends the old host session, initializes a fresh run, and starts it using the existing lifecycle.
+
+Only final Game Over or a voluntary End Run signals lifecycle completion. Level Complete and Recovery remain internal game modes; neither completes the host lifecycle. Dispose all listeners, observers, timers, and any selection UI through the existing resource scope.
+
+## 14. Best score and storage
+
+Persist the best score and explicit game preferences only. Use the existing `context.storage` scoped game-storage service; do not duplicate it or access `localStorage` directly.
+
+- Use the `progress` area, key `best-score`, schema version `1`, and a non-negative safe integer. The existing scoped service resolves this to the `game:classic-block-puzzle:progress` namespace.
+- Read during new-run initialization. Missing or malformed data uses 0; surface any available warning through the existing storage result mechanism.
+- Write only when a placement makes the run score exceed the loaded best. Erase never reduces best score.
+- Persist an explicit Light or Dark theme in the `preferences` area as key `theme`, schema version `1`. Missing theme preference uses the system `prefers-color-scheme`.
+- Persist the shared effects-enabled/sound preference through the existing SettingsManager and shared settings storage. Theme and sound changes never mutate run state.
+- Never persist the board, placement ownership, tray, seed, bag/PRNG state, current level, completed-tray count, ability charges, transformed piece geometry, or personal/cloud data. These are session-only.
+- If storage is unavailable or a write fails/quota is exceeded, continue with an in-memory best for the current page/session and use the shared warning behavior. Storage failure must not interrupt a run.
+- Reset a saved best score by clearing the browser's VYRELM site data/storage. There is no in-game best-score reset control.
+
+## 15. Technical model
+
+- `Board`: fixed-length 64-cell numeric typed array; `0` is empty and a positive safe-integer value is the stable placement ID that owns the cell.
+- `PieceTemplate`: immutable ID and exact normalized integer `(column,row)` offsets from §4, plus its descriptive size band.
+- `PieceInstance`: unique run-local tray ID, template ID, current normalized cell offsets, and available/consumed state. Initial offsets exactly match the template. Never mutate template data.
+- `Tray`: three distinct instances with stable identities until all three have been placed. Transformations update only the selected instance's current geometry.
+- `PlacedPieceRecord`: unique monotonically increasing placement ID, source template/instance identity, and enough metadata to label the piece. Keep the record while any board cell owns that ID; line-cleared cells lose ownership, but surviving cells remain associated with the same instance. Remove the record when no cells survive or the instance is erased. Never reuse an ID.
+- `AbilityInventory`: integer `rotate`, `reverse`, and `erase` charges, each validated as a non-negative safe integer with no fixed upper charge cap.
+- `LevelState`: current level, required trays computed by §8, completed trays in that level, completed/next-level transition data, and internal mode.
+- `RunState`: board, current tray, placed-piece records, score, best score, seed, generator version, PRNG state, bag order/draw index, next IDs, transformed geometry, ability inventory, level/tray progress, and meaningful-progress flag. UI selection/preview is transient and never mutates committed board state.
+
+Implement pure/testable operations for initial template geometry, clockwise transform, horizontal mirror, normalized geometry comparison, placement validation, atomic placement, full-row/full-column detection, simultaneous clear and owner cleanup, score calculation, tray completion/refill, level requirement, every-10-level rewards, every-50-level independent reward RNG, Erase candidate discovery/highlighting/removal, Recovery eligibility, and game-over determination.
+
+Ability operations validate mode, target instance/ownership, actual geometry change where applicable, and positive charge before mutation. Consume exactly one charge in the same commit that changes geometry or erases cells. For ERASE, revalidate the selected owner and surviving cells on confirmation before clearing all cells for that ID.
+
+The level-completion transition is atomic and idempotent: complete the tray, update level progress once, apply a milestone reward at most once, reset the per-level tray counter, and enter Level Complete. Continue alone advances to the next level and draws its tray. Recovery checks current-orientation placements and whether any charged, meaningful ability action is possible; it must not treat a symmetry no-op as a recovery option.
+
+The line search inspects 8 rows and 8 columns of 8 cells. At most 64 board cells change during a line clear or one Erase action. A normal placement legality search checks at most three unused pieces × 64 origins × five cells per candidate; current geometry is already transformed, so it does not enumerate free rotations. Recovery ability checks examine at most three tray pieces per transform and the surviving placement IDs for Erase.
+
+Render only on initialization, resize, selection/preview change, placement/clear, ability action, level/mode transition, and state change. Do not run a permanent animation loop. Register event listeners, `ResizeObserver`, and any short-lived presentation timer with `context.resources`; use `context.signal` to stop asynchronous initialization when disposed.
+
+## 16. Edge cases
+
+- A template is never initially rotated or mirrored; every transform requires a positive charge and changes only the selected unused tray instance.
+- Rotate or Reverse yields a symmetric/no-op geometry: report no effect, consume no charge, and leave the deterministic state unchanged.
+- A transformed bounding box changes size: normalize before preview, validation, placement, and recovery search.
+- Two rapid transformation/placement inputs target one instance: serialize the transaction and reject the second if the first already consumed or changed the target.
+- A row and column complete together: detect both before clearing; clear their shared cell once and score both lines.
+- A line clear removes some cells from a placed piece: keep its original placement ID on every surviving cell so Erase still targets the whole surviving instance.
+- A line clear removes all cells from a placed piece: remove it from Erase candidates; never reuse its placement ID.
+- Erase is canceled, stale, out of charges, or its target has no surviving cells: change nothing and consume no charge.
+- Erase confirms after a piece's cells or charge have changed: revalidate, reject stale selection, and do not partially clear.
+- Erasing a placed piece does not refund score, tray availability, completed-tray progress, or other charges.
+- A tray is not complete until all three original tray instances have been placed, regardless of transforms or later erasure.
+- The third placement completes a level: award any milestone once, do not draw the next tray until Continue, and preserve the board.
+- A milestone reward meets a charge cap: discard only that ability's excess reward; other abilities are awarded independently.
+- No current piece fits but a meaningful charged ability action exists: remain in Recovery and do not signal game over.
+- Recovery action changes geometry/board but still leaves no legal placement: remain in Recovery if another usable ability remains; otherwise enter Game Over.
+- A charge is positive but every applicable transformation is a no-op and no Erase target remains: the charge is not usable and does not prevent game over.
+- Player selects End Run in Recovery: end immediately without spending a charge or changing score.
+- Pause occurs in Recovery or Level Complete: resume the same internal mode and screen without dealing a tray or reapplying a reward.
+- Restart occurs during initialization, a placement, ability confirmation, level transition, or game over: the shell disposes/ends the old session before creating the new run.
+- Storage is blocked, malformed, or full: play continues with the best-score fallback; level and ability state remain memory-only.
+- Reduced motion is enabled: skip optional line-clear presentation without changing board ownership, score, level, or tray results.
+- Pointer is canceled or released outside the board: do not place; leave the piece selected for tap/click placement.
+- Resize or device rotation changes the canvas: redraw the same logical cells and ownership IDs; keep all ten columns square and the board uncropped.
+
+## 17. Testable acceptance criteria
 
 | Area | Acceptance criterion |
 |---|---|
-| Initial state | A new run has exactly 100 empty cells, score 0, and three unique available piece instances. |
-| Deterministic generation | The same seed and generator version produce the same ordered tray sequence; different injected seeds can be tested without browser randomness. |
-| Placement validation | Out-of-bounds, overlap, fractional-origin, stale-instance, and already-used-piece requests leave board, score, and tray unchanged. |
-| Successful placement | A valid piece writes each of its cells exactly once and consumes only its own instance. |
-| Rotation | Clockwise rotation changes the preview/orientation predictably; symmetric orientations are deduplicated; no reflection is possible. |
-| Row/column clearing | Full rows and columns clear; incomplete lines remain; simultaneous row/column intersections are emptied once and counted as two lines. |
-| Scoring | Placement and line-clear examples match the formula exactly; invalid moves never score; repeated execution of the same state/action yields the same result. |
-| Tray flow | Pieces can be used in any order; no slot refills early; a new balanced tray appears only after all three instances are consumed. |
-| Game over | Search tests every remaining piece, orientation, and board origin; game over occurs only when no remaining piece fits. |
-| Pause/resume | Host pause blocks input without losing the run; resume restores the same board/tray; visibility return resumes only a visibility-paused session. |
-| Persistence | Best score loads from the scoped `progress` namespace, updates only on improvement, and storage failure does not interrupt gameplay. |
-| Accessibility | Tray and action controls are keyboard/touch usable with accessible names; board commands are documented; state is announced without color-only meaning. |
-| Reduced motion | With reduced motion enabled, clearing is immediate; board and score results are identical to the animated path. |
-| Performance | No continuous animation loop runs during idle play; the renderer draws at most 100 board cells per invalidation and uses no external game engine. |
-| Integration | No module is imported on ordinary Studio/VYRELM pages; the game becomes loadable/playable only after explicit registration and approval. |
+| Board bounds | New run creates exactly 64 empty cells. Every legal origin and cell is within 8 × 8; any out-of-bounds offset rejects the entire move. |
+| Piece templates | Exactly the 14 IDs, names, size bands, and occupied offsets in §4 remain intact. No template is added, removed, or altered. |
+| Initial orientation | Every dealt piece begins with exactly its template offsets. Normal selection, preview, placement, or keyboard input cannot rotate or mirror it without a charge. |
+| Rotate | A valid ROTATE action changes only one unused selected tray piece clockwise by 90 degrees, consumes exactly one charge, and does not redraw the tray or change the bag. Zero-charge, stale, used-piece, and no-effect attempts change nothing. |
+| Reverse | REVERSE yields the normalized left-to-right horizontal mirror, not a 180-degree rotation. It consumes one charge only when the occupied-cell set changes. |
+| Transformation determinism | Same seed and ordered Rotate/Reverse/player actions produce identical transformed geometries, charge inventories, bag state, and run state. |
+| Ownership | Every occupied board cell names exactly one stable placement ID. A cleared cell becomes empty; surviving cells from a partially cleared piece retain its one ID. IDs are never reused in a run. |
+| Erase | Confirming Erase clears every surviving cell of exactly the selected placement ID and no other cell. All such cells are highlighted before confirmation. Cancel and invalid/stale selection change nothing. |
+| Erase accounting | Erase refunds no score, tray piece, level/tray progress, or charge. A placement with zero surviving cells is not selectable. |
+| Scoring | A 1-, 2-, 3-, and 4-line clear yields bonuses 10, 30, 60, and 100. Total equals placed-cell count plus bonus; invalid actions, abilities, and level completion add no points. |
+| Simultaneous clear | Full row and column sets are found from the same post-placement board; their union is cleared once, with every completed line counted for score. |
+| Shuffle bag | Each bag cycle contains every one of the 14 IDs exactly once. Fixed seeds produce exact repeatable orders across bag refills. Abilities do not advance or reshuffle the bag. |
+| Tray stability | A tray retains all three piece instances until each has been placed. Transforms do not redraw; Erase never returns a piece to the tray. |
+| Tray completion | A tray counts only after all three pieces from it have been successfully placed. Invalid actions, transforms, and Erase do not increment or decrement the count. |
+| Progression formula | Verify levels 1, 10 → 2 trays; 11, 20 → 3; 21, 30 → 4; 31, 40 → 5; and 41 onward → 6. |
+| Level completion | Reaching the required completed-tray count enters Level Complete immediately. Board, score, seed, PRNG/bag, and unspent charges persist; completed-tray count resets; the next tray is not drawn until Continue. |
+| Milestone rewards | The first standard reward occurs only after level 10. Every completed multiple of 10 adds one charge of each ability. Every completed multiple of 50 additionally awards two independent random ability charges; duplicate selections are valid. Charges have no fixed maximum and safe-integer overflow is rejected. Each milestone is processed once. |
+| Across-level state | Board and score do not reset between levels. Line clears and score do not independently advance a level. |
+| Recovery entry | If no unused piece in its current orientation can fit, enter Recovery and block ordinary placements. A legal piece returns the run to Playing. |
+| Recovery abilities | A usable charged transformation or Erase action prevents automatic game over. After every successful ability action, recalculate placement legality and return to Playing as soon as one piece fits. |
+| Recovery end | Game over occurs only when no legal placement and no meaningful charged ability action remain, or when the player explicitly chooses End Run in Recovery. |
+| New run | A new run begins at level 1 with an empty board, score 0, a new deterministic seed stream, and zero charges of all three abilities. Best score remains loaded. |
+| Best-score storage | Only scoped `progress`/`best-score` version 1 persists. Validate non-negative safe integers; persist improvements only; storage failure does not stop play. Clearing site data resets the saved best. |
+| Pause/resume | Pause blocks board and ability input while preserving board ownership, score, level/tray state, seed/bag, transformed pieces, and charges. Resume restores the same prior mode, including Recovery. |
+| Restart | Restart is immediate before meaningful progress and after game over; after any placement it requires confirmation. Cancel preserves the run; confirm starts fresh with zero abilities. |
+| Responsive layout | At 320 CSS px, computed page width does not exceed the viewport; the entire board is visible with eight equal square columns; tray, level, score, ability charges, theme/sound controls, and touch controls remain distinguishable and legible. |
+| Accessibility | Ability availability/reasons and Erase ownership are conveyed with text/labels and visible focus, not color alone. Erase confirmation is keyboard and touch accessible. |
+| Reduced motion | Reduced motion skips optional animation; board ownership, score, charge, tray, and progression results remain identical. |
+| Lifecycle/resource safety | Natural game over signals completion once; pause/resume and host-driven disposal use the existing lifecycle; listeners, observers, and timers are released through the existing resource scope. |
+| Scope guard | This design revision changes only this document. It adds no gameplay module, registry entry, route, asset, dependency, infrastructure change, catalog metadata, or Studio content. |
 
-## 14. Deferred features
+## 18. Deferred playtesting questions
 
-Defer additional modes, falling/gravity physics, levels, objectives, undo, hints, power-ups, boosters, piece rerolls, difficulty adjustment, daily challenges, achievements, leaderboards, multiplayer, cloud saves, accounts, monetization, ads inside gameplay, analytics, sound assets/music, a settings UI, game-specific artwork, and a persistent mid-run save. Revisit only after the Classic mode is implemented and play-tested.
+Keep the rules above fixed unless a separately reviewed design change is made. Defer balance decisions to playtesting: early-run solvability while all abilities begin at zero; whether two completed trays per early level and the 10/50-level reward intervals feel fair; how often Rotate, Reverse, and Erase are useful; whether random bonus frequencies feel balanced; bag variety and perceived piece difficulty; how often Recovery occurs; scoring pace across long runs; preview/highlight clarity; 8×8 board spacing; theme contrast; sound volume; and optional clear-presentation duration.
 
-## Assumptions and unresolved questions
-
-### Assumptions for the proposed baseline
-
-- VYRELM's `classic-block-puzzle` identifier and existing “In Development” metadata remain unchanged until gameplay is actually implemented and reviewed.
-- The first implementation uses one Classic mode, a 10 × 10 no-gravity board, three pieces per tray, free quarter-turn rotation, row-and-column clearing, and the formula above.
-- Best score is the only persistent game progress in the first version; an interrupted run restarts rather than being restored.
-- The host/session shell owns pause/resume controls because the current game context intentionally does not expose host pause/resume methods.
-
-### Decisions to confirm before implementation
-
-1. Approve or reject free 90-degree rotation; fixed-orientation pieces are the main alternative.
-2. Approve the balanced one-small/one-medium/one-large tray generator and 14-template pool, or request uniform random draws.
-3. Treat 10 × 10 and the line bonus formula as implementation defaults, then adjust only after measured play-testing—not by adding undocumented bonuses.
-4. Confirm the restart confirmation behavior for an active non-zero-score run.
-5. Validate board cell size, piece preview scale, and control placement on 320–390 px-wide phones during implementation; this document is not a visual prototype.
-
-These are review decisions, not blockers to the proposed technical model. If approved, implementation should record the selected values in tests so gameplay, scoring, and random generation remain deterministic.
+Do not resolve these questions with hidden free transformations, bonus scoring, unannounced charge grants, or changes to the canonical tray formula.

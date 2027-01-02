@@ -43,9 +43,12 @@ const { game, featured = false } = Astro.props;
   <div class="game-card-body">
     <div class="game-card-meta">
       <span class="game-category">{game.category}</span>
-      <span class:list={["status-pill", { "status-progress": game.status === "In Development" }]}>{game.status}</span>
+      <span class:list={["status-pill", { "status-progress": game.status === "In Development", "status-playable": game.status === "Playable" }]}>{game.status}</span>
     </div>
     <h3>{game.title}</h3>
     <p>{game.description}</p>
+    {game.status === "Playable" && (
+      <a class="button button-dark game-card-play" href={`/vyrelm/games/${game.slug}/`}>Play Now</a>
+    )}
   </div>
 </article>
