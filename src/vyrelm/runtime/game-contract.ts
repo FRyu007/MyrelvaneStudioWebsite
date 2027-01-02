@@ -1,5 +1,5 @@
 import type { GameId } from "../../data/games.ts";
-import type { AudioChannel } from "../services/audio.ts";
+import type { AudioChannel, AudioInitializationResult } from "../services/audio.ts";
 import type { ScopedGameStorage } from "../services/storage.ts";
 import type { SettingsManager } from "../services/settings.ts";
 import type { ResourceScope } from "./resources.ts";
@@ -14,6 +14,7 @@ export interface GameLifecycleApi {
 export interface GameAudioApi {
   readonly available: boolean;
   readonly context: AudioContext | null;
+  enableFromUserGesture(event: Event): Promise<AudioInitializationResult>;
   connect(source: AudioNode, channel: AudioChannel): void;
 }
 

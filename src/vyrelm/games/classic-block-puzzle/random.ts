@@ -4,6 +4,8 @@ const UINT32_RANGE = 0x1_0000_0000;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 export const GENERATOR_VERSION = 1;
+export const REWARD_GENERATOR_VERSION = 1;
+const REWARD_SEED_SALT = 0x9e3779b9;
 
 export interface RandomStep {
   readonly state: number;
@@ -41,6 +43,13 @@ export function shufflePieceBag(state: number): { readonly bag: readonly PieceTe
   }
 
   return { bag, state: nextState };
+}
+
+export function createRewardSeed(seed: number): number {
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffff_ffff) {
+    throw new RangeError("Run seed must be an unsigned 32-bit integer.");
+  }
+  return (seed ^ REWARD_SEED_SALT) >>> 0;
 }
 
 export function fnv1aSeed(timestamp: number, counter: number): number {

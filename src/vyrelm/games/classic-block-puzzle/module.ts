@@ -5,21 +5,31 @@ import {
   BEST_SCORE_VERSION,
   BOARD_SIZE,
   canPlaceCells,
+  continueAfterLevel,
   createGameState,
+  endRun,
+  erasePiece,
+  getEraseCandidates,
   isBestScore,
+  isThemePreference,
   placePiece,
   pauseGame,
   resumeGame,
+  reversePiece,
   rotatePiece,
   startGame,
+  THEME_KEY,
+  THEME_VERSION,
+  type AbilityFailure,
+  type AbilityResult,
   type BoardOrigin,
   type GameState,
   type PieceInstance,
 } from "./engine.ts";
-import { getPieceOrientation, getPieceTemplate } from "./pieces.ts";
+import { getPieceBounds, getPieceTemplate } from "./pieces.ts";
 import { createRunSeed } from "./random.ts";
-import { boardOriginFromPointer, drawBoard } from "./renderer.ts";
-import { createGameView, renderGameView, type GameView } from "./view.ts";
+import { boardCellFromPointer, boardOriginFromPointer, drawBoard } from "./renderer.ts";
+import { createGameView, renderGameView, type GameTheme, type GameView } from "./view.ts";
 
 interface PendingPointer {
   readonly pointerId: number;
@@ -28,6 +38,35 @@ interface PendingPointer {
   readonly startY: number;
   dragging: boolean;
 }
+
+type SoundEffect =
+  | "place"
+  | "invalid"
+  | "clear"
+  | "rotate"
+  | "reverse"
+  | "erase"
+  | "tray"
+  | "level"
+  | "reward"
+  | "pause"
+  | "resume"
+  | "game-over";
+
+const SOUND_NOTES: Readonly<Record<SoundEffect, { frequency: number; duration: number; wave: OscillatorType }>> = {
+  place: { frequency: 480, duration: 0.075, wave: "triangle" },
+  invalid: { frequency: 175, duration: 0.09, wave: "sine" },
+  clear: { frequency: 720, duration: 0.12, wave: "sine" },
+  rotate: { frequency: 580, duration: 0.075, wave: "triangle" },
+  reverse: { frequency: 390, duration: 0.075, wave: "triangle" },
+  erase: { frequency: 265, duration: 0.12, wave: "sine" },
+  tray: { frequency: 650, duration: 0.11, wave: "triangle" },
+  level: { frequency: 820, duration: 0.15, wave: "sine" },
+  reward: { frequency: 960, duration: 0.13, wave: "triangle" },
+  pause: { frequency: 330, duration: 0.08, wave: "sine" },
+  resume: { frequency: 540, duration: 0.08, wave: "triangle" },
+  "game-over": { frequency: 190, duration: 0.2, wave: "sine" },
+};
 
 let gameContext: GameContext | null = null;
 let gameState: GameState | null = null;
@@ -38,6 +77,13 @@ let newBestThisRun = false;
 let pendingPointer: PendingPointer | null = null;
 let suppressedClickButton: HTMLButtonElement | null = null;
 let disposed = false;
+let currentTheme: GameTheme = "light";
+let soundEnabled = true;
+let eraseMode = false;
+let highlightedPlacementId: number | null = null;
+let pendingEraseId: number | null = null;
+let audioFailureAnnounced = false;
+const activeOscillators = new Set<OscillatorNode>();
 
 function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement ||
@@ -61,21 +107,20 @@ function selectedPiece(): PieceInstance | null {
 }
 
 function centerOrigin(piece: PieceInstance): BoardOrigin {
-  const orientation = getPieceOrientation(piece.templateId, piece.rotation);
+  const { width, height } = getPieceBounds(piece.cells);
   return {
-    x: Math.floor((BOARD_SIZE - orientation.width) / 2),
-    y: Math.floor((BOARD_SIZE - orientation.height) / 2),
+    x: Math.floor((BOARD_SIZE - width) / 2),
+    y: Math.floor((BOARD_SIZE - height) / 2),
   };
 }
 
 function placementFailureText(state: GameState, piece: PieceInstance, origin: BoardOrigin): string {
-  const orientation = getPieceOrientation(piece.templateId, piece.rotation);
-  if (orientation.cells.some(({ x, y }) =>
+  if (piece.cells.some(({ x, y }) =>
     origin.x + x < 0 || origin.x + x >= BOARD_SIZE ||
     origin.y + y < 0 || origin.y + y >= BOARD_SIZE)) {
     return "Invalid placement: part of the piece would be outside the board.";
   }
-  if (!canPlaceCells(state.board, orientation.cells, origin)) {
+  if (!canPlaceCells(state.board, piece.cells, origin)) {
     return "Invalid placement: the piece overlaps an occupied cell.";
   }
   return "Valid placement.";
@@ -83,14 +128,15 @@ function placementFailureText(state: GameState, piece: PieceInstance, origin: Bo
 
 function setSelection(instanceId: number): void {
   const state = currentState();
-  if (state.status !== "playing") return;
+  if (state.status !== "playing" && state.status !== "recovery") return;
   const piece = state.tray.find((candidate) => candidate.instanceId === instanceId && !candidate.consumed);
   if (!piece) return;
+  eraseMode = false;
   selectedId = instanceId;
   previewOrigin = centerOrigin(piece);
   render();
   gameContext?.canvas?.focus();
-  announce(`Selected ${getPieceTemplate(piece.templateId).name}. Rotate or choose a board position.`);
+  announce(`Selected ${getPieceTemplate(piece.templateId).name}. Use an ability charge or choose a board position.`);
 }
 
 function cancelSelection(): void {
@@ -101,41 +147,195 @@ function cancelSelection(): void {
   announce("Piece selection canceled.");
 }
 
-function rotateSelected(): void {
+function playEffects(event: Event, ...effects: readonly SoundEffect[]): void {
+  const context = gameContext;
+  if (!context || !soundEnabled || !context.settings.value.effectsEnabled || effects.length === 0) return;
+
+  void context.audio.enableFromUserGesture(event).then((result) => {
+    if (disposed || result.state !== "ready" || !context.audio.available) {
+      if (!audioFailureAnnounced) {
+        audioFailureAnnounced = true;
+        announce(result.state === "ready" ? "Sound is unavailable. Gameplay continues normally." : `${result.issue.message} Gameplay continues normally.`);
+      }
+      return;
+    }
+
+    const audioContext = context.audio.context;
+    if (!audioContext || context.signal.aborted) return;
+    for (const effect of effects) {
+      const tone = SOUND_NOTES[effect];
+      try {
+        const oscillator = audioContext.createOscillator();
+        const envelope = audioContext.createGain();
+        const start = audioContext.currentTime;
+        oscillator.type = tone.wave;
+        oscillator.frequency.setValueAtTime(tone.frequency, start);
+        envelope.gain.setValueAtTime(0.0001, start);
+        envelope.gain.exponentialRampToValueAtTime(0.08, start + 0.012);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, start + tone.duration);
+        oscillator.connect(envelope);
+        context.audio.connect(envelope, "effects");
+        activeOscillators.add(oscillator);
+        oscillator.onended = () => {
+          activeOscillators.delete(oscillator);
+          oscillator.disconnect();
+          envelope.disconnect();
+        };
+        oscillator.start(start);
+        oscillator.stop(start + tone.duration + 0.01);
+      } catch {
+        if (!audioFailureAnnounced) {
+          audioFailureAnnounced = true;
+          announce("Sound is unavailable. Gameplay continues normally.");
+        }
+      }
+    }
+  }).catch(() => {
+    if (!audioFailureAnnounced) {
+      audioFailureAnnounced = true;
+      announce("Sound is unavailable. Gameplay continues normally.");
+    }
+  });
+}
+
+function updateLifecycleForGameOver(state: GameState): void {
+  if (state.status === "completed") gameContext?.lifecycle.complete();
+}
+
+function applyAbilityResult(
+  result: AbilityResult,
+  event: Event,
+  effect: SoundEffect,
+  successMessage: string,
+): void {
+  if (!result.accepted) {
+    const failures: Record<AbilityFailure, string> = {
+      "game-not-active": "Use abilities only during an active run.",
+      "piece-unavailable": "Select an unused piece from the current tray.",
+      "no-charges": "That ability has no charges.",
+      "no-change": "That transformation would not change this piece; no charge was spent.",
+      "piece-not-found": "That placed piece no longer has cells on the board.",
+    };
+    announce(failures[result.reason]);
+    render();
+    return;
+  }
+  gameState = result.state;
+  render();
+  playEffects(event, effect);
+  announce(successMessage);
+  updateLifecycleForGameOver(result.state);
+  if (result.gameOver) playEffects(event, "game-over");
+}
+
+function rotateSelected(event: Event): void {
+  if (selectedId === null) {
+    announce("Select an unused tray piece before using Rotate.");
+    return;
+  }
+  const piece = selectedPiece();
+  if (!piece) return;
+  applyAbilityResult(
+    rotatePiece(currentState(), selectedId),
+    event,
+    "rotate",
+    `Rotated ${getPieceTemplate(piece.templateId).name} clockwise. One Rotate charge used.`,
+  );
+}
+
+function reverseSelected(event: Event): void {
+  if (selectedId === null) {
+    announce("Select an unused tray piece before using Reverse.");
+    return;
+  }
+  const piece = selectedPiece();
+  if (!piece) return;
+  applyAbilityResult(
+    reversePiece(currentState(), selectedId),
+    event,
+    "reverse",
+    `Mirrored ${getPieceTemplate(piece.templateId).name} horizontally. One Reverse charge used.`,
+  );
+}
+
+function openEraseConfirmation(placementId: number): void {
+  const candidate = getEraseCandidates(currentState()).find((piece) => piece.placementId === placementId);
+  if (!candidate) {
+    announce("That placed piece has no surviving cells to erase.");
+    return;
+  }
+  pendingEraseId = placementId;
+  highlightedPlacementId = placementId;
+  const view = currentView();
+  view.eraseDialogTitle.textContent = `Erase ${getPieceTemplate(candidate.templateId).name}?`;
+  view.eraseDialogDescription.textContent =
+    `This removes all ${candidate.survivingCellCount} surviving cells from this placement and spends one Erase charge. Score and tray progress are not refunded.`;
+  render();
+  if (!view.eraseDialog.open) view.eraseDialog.showModal();
+  view.eraseCancelButton.focus();
+}
+
+function closeEraseConfirmation(): void {
+  const view = gameView;
+  if (view?.eraseDialog.open) view.eraseDialog.close();
+  pendingEraseId = null;
+  highlightedPlacementId = null;
+  render();
+}
+
+function confirmErase(event: Event): void {
+  if (pendingEraseId === null) return;
+  const candidate = getEraseCandidates(currentState()).find((piece) => piece.placementId === pendingEraseId);
+  const result = erasePiece(currentState(), pendingEraseId);
+  if (!result.accepted) {
+    closeEraseConfirmation();
+    const reason = result.reason === "no-charges"
+      ? "Erase has no charges."
+      : "That placed piece is no longer available to erase.";
+    announce(reason);
+    return;
+  }
+
+  const count = result.changedCellCount ?? 0;
+  gameState = result.state;
+  pendingEraseId = null;
+  highlightedPlacementId = null;
+  eraseMode = false;
+  selectedId = null;
+  previewOrigin = null;
+  if (gameView?.eraseDialog.open) gameView.eraseDialog.close();
+  render();
+  playEffects(event, "erase");
+  announce(`Erased ${count} surviving cells from ${candidate ? getPieceTemplate(candidate.templateId).name : "one piece"}. No score or tray pieces were refunded.`);
+  updateLifecycleForGameOver(result.state);
+  if (result.gameOver) playEffects(event, "game-over");
+}
+
+function attemptPlacement(origin: BoardOrigin, event: Event): void {
   const state = currentState();
   if (selectedId === null || state.status !== "playing") return;
   const piece = selectedPiece();
   if (!piece) return;
-  gameState = rotatePiece(state, selectedId);
-  const rotated = selectedPiece();
-  if (rotated) previewOrigin = centerOrigin(rotated);
-  render();
-  gameContext?.canvas?.focus();
-  announce(`Rotated ${getPieceTemplate(piece.templateId).name} clockwise.`);
-}
-
-function attemptPlacement(origin: BoardOrigin): void {
-  const state = currentState();
-  if (selectedId === null || state.status !== "playing") return;
   const result = placePiece(state, selectedId, origin);
   if (!result.accepted) {
     const messages = {
-      "game-not-playing": "Start or resume the game before placing pieces.",
+      "game-not-playing": "Place pieces only while the game is playing.",
       "piece-unavailable": "That piece is no longer available.",
       "invalid-origin": "Choose a whole-cell position on the board.",
       "out-of-bounds": "Part of that piece would be outside the board.",
       occupied: "That piece overlaps an occupied cell.",
     } as const;
+    playEffects(event, "invalid");
     announce(messages[result.reason]);
     render();
     return;
   }
 
-  const placed = selectedPiece();
-  const placedName = placed ? getPieceTemplate(placed.templateId).name : "Piece";
+  const placedName = getPieceTemplate(piece.templateId).name;
   gameState = result.state;
   selectedId = null;
   previewOrigin = null;
+  eraseMode = false;
   const context = gameContext;
   if (!context) return;
   context.container.dataset.hasProgress = String(result.state.hasProgress);
@@ -157,21 +357,26 @@ function attemptPlacement(origin: BoardOrigin): void {
   const clearMessage = clearedLineCount > 0
     ? ` Cleared ${clearedLineCount} ${clearedLineCount === 1 ? "line" : "lines"}.`
     : "";
-  const refillMessage = result.trayRefilled ? " New pieces dealt." : "";
+  const trayMessage = result.trayCompleted ? " Tray completed." : "";
+  const levelMessage = result.levelCompleted ? ` Level ${state.level} complete.` : "";
   const bestMessage = result.becameBest ? " New best score." : "";
   const warningMessage = saveWarning ? ` ${saveWarning}` : "";
-  if (result.state.status === "completed") {
-    announce(`No available pieces fit. Final score: ${result.state.score}.${bestMessage}${warningMessage}`);
-    context.lifecycle.complete();
-  } else {
-    announce(
-      `Placed ${placedName}.${clearMessage} +${result.placementScore} points. Score ${result.state.score}.${refillMessage}${bestMessage}${warningMessage}`,
-    );
-  }
+  if (clearedLineCount > 0) playEffects(event, "place", "clear");
+  else playEffects(event, "place");
+  if (result.trayCompleted) playEffects(event, "tray");
+  if (result.levelCompleted) playEffects(event, "level");
+  if (result.state.levelReward) playEffects(event, "reward");
+
+  announce(
+    `Placed ${placedName}.${clearMessage} +${result.placementScore} points. Score ${result.state.score}.${trayMessage}${levelMessage}${bestMessage}${warningMessage}`,
+  );
+  updateLifecycleForGameOver(result.state);
+  if (result.gameOver) playEffects(event, "game-over");
 }
 
 function updatePreview(origin: BoardOrigin): void {
-  if (currentState().status !== "playing" || selectedId === null) return;
+  const status = currentState().status;
+  if ((status !== "playing" && status !== "recovery") || selectedId === null || eraseMode) return;
   previewOrigin = origin;
   render();
 }
@@ -190,21 +395,109 @@ function onClick(event: Event): void {
     return;
   }
 
+  const eraseTarget = target.closest<HTMLButtonElement>("[data-erase-placement]");
+  if (eraseTarget) {
+    const id = Number(eraseTarget.dataset.erasePlacement);
+    if (Number.isSafeInteger(id)) openEraseConfirmation(id);
+    return;
+  }
+
   const actionButton = target.closest<HTMLButtonElement>("[data-game-action]");
-  if (actionButton?.dataset.gameAction === "rotate") {
-    rotateSelected();
+  const action = actionButton?.dataset.gameAction;
+  if (action === "rotate") {
+    rotateSelected(event);
+    return;
+  }
+  if (action === "reverse") {
+    reverseSelected(event);
+    return;
+  }
+  if (action === "erase-mode") {
+    eraseMode = !eraseMode;
+    selectedId = null;
+    previewOrigin = null;
+    highlightedPlacementId = null;
+    announce(eraseMode ? "Erase mode. Choose a placed piece to preview and confirm its removal." : "Erase selection canceled.");
+    render();
+    return;
+  }
+  if (action === "erase-confirm") {
+    confirmErase(event);
+    return;
+  }
+  if (action === "erase-cancel") {
+    closeEraseConfirmation();
+    announce("Erase canceled. No charge was spent.");
+    return;
+  }
+  if (action === "continue") {
+    const state = continueAfterLevel(currentState());
+    if (state === currentState()) return;
+    gameState = state;
+    render();
+    announce(`Level ${state.level} started. Your board, score, and charges carry forward.`);
+    updateLifecycleForGameOver(state);
+    return;
+  }
+  if (action === "end-run") {
+    gameState = endRun(currentState());
+    selectedId = null;
+    eraseMode = false;
+    render();
+    playEffects(event, "game-over");
+    announce(`Run ended. Final score: ${currentState().score}.`);
+    updateLifecycleForGameOver(currentState());
+    return;
+  }
+  if (action === "theme") {
+    currentTheme = currentTheme === "light" ? "dark" : "light";
+    const saved = gameContext?.storage.write("preferences", THEME_KEY, THEME_VERSION, currentTheme);
+    render();
+    announce(`Switched to ${currentTheme} theme.${saved?.warning ? ` ${saved.warning.message}` : ""}`);
+    return;
+  }
+  if (action === "sound") {
+    const context = gameContext;
+    if (!context) return;
+    soundEnabled = !context.settings.value.effectsEnabled;
+    const result = context.settings.update({ effectsEnabled: soundEnabled });
+    soundEnabled = result.settings.effectsEnabled;
+    render();
+    announce(`Sound effects ${soundEnabled ? "on" : "off"}.${result.warning ? ` ${result.warning.message}` : ""}`);
+    if (soundEnabled) playEffects(event, "resume");
+    return;
+  }
+  if (action === "pause") {
+    playEffects(event, "pause");
+    return;
+  }
+  if (action === "resume") {
+    playEffects(event, "resume");
     return;
   }
 
   const canvas = gameContext?.canvas;
   if (target === canvas && canvas) {
+    if (eraseMode) {
+      const cell = boardCellFromPointer(canvas, (event as MouseEvent).clientX, (event as MouseEvent).clientY);
+      if (!cell) return;
+      const placementId = currentState().board[cell.y * BOARD_SIZE + cell.x] ?? 0;
+      if (placementId === 0) {
+        announce("Choose an occupied cell belonging to a placed piece.");
+        return;
+      }
+      openEraseConfirmation(placementId);
+      return;
+    }
     const origin = boardOriginFromPointer(canvas, (event as MouseEvent).clientX, (event as MouseEvent).clientY);
-    if (origin) attemptPlacement(origin);
+    if (origin) attemptPlacement(origin, event);
   }
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (!event.isPrimary || event.button !== 0 || currentState().status !== "playing") return;
+  const status = currentState().status;
+  if (!event.isPrimary || event.button !== 0 || eraseMode ||
+      (status !== "playing" && status !== "recovery")) return;
   const target = event.target instanceof Element ? event.target : null;
   const button = target?.closest<HTMLButtonElement>("[data-piece-instance]");
   if (!button || button.disabled) return;
@@ -252,7 +545,7 @@ function onPointerUp(event: PointerEvent): void {
       if (suppressedClickButton === pending.button) suppressedClickButton = null;
     }, 0);
     const origin = boardOriginFromPointer(gameContext.canvas, event.clientX, event.clientY);
-    if (origin) attemptPlacement(origin);
+    if (origin) attemptPlacement(origin, event);
   }
   if (pending.button.hasPointerCapture(event.pointerId)) {
     pending.button.releasePointerCapture(event.pointerId);
@@ -275,7 +568,17 @@ function onKeyDown(event: KeyboardEvent): void {
   if (isTextEntry(event.target)) return;
   const canvas = gameContext?.canvas;
   if (event.key === "Escape") {
-    if (selectedId !== null) {
+    if (gameView?.eraseDialog.open) {
+      event.preventDefault();
+      closeEraseConfirmation();
+      gameView.eraseButton.focus();
+    } else if (eraseMode) {
+      event.preventDefault();
+      eraseMode = false;
+      highlightedPlacementId = null;
+      render();
+      announce("Erase selection canceled.");
+    } else if (selectedId !== null) {
       event.preventDefault();
       cancelSelection();
     }
@@ -283,7 +586,7 @@ function onKeyDown(event: KeyboardEvent): void {
   }
   if (event.key.toLowerCase() === "r" && selectedId !== null) {
     event.preventDefault();
-    rotateSelected();
+    rotateSelected(event);
     return;
   }
   if (/^[1-3]$/.test(event.key) && event.target === canvas) {
@@ -300,11 +603,11 @@ function onKeyDown(event: KeyboardEvent): void {
   if (!piece) return;
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
-    if (previewOrigin) attemptPlacement(previewOrigin);
+    if (previewOrigin) attemptPlacement(previewOrigin, event);
     return;
   }
 
-  const orientation = getPieceOrientation(piece.templateId, piece.rotation);
+  const { width, height } = getPieceBounds(piece.cells);
   const origin = previewOrigin ?? centerOrigin(piece);
   let { x, y } = origin;
   if (event.key === "ArrowLeft") x -= 1;
@@ -314,8 +617,8 @@ function onKeyDown(event: KeyboardEvent): void {
   else return;
   event.preventDefault();
   previewOrigin = {
-    x: Math.max(-orientation.width + 1, Math.min(BOARD_SIZE - 1, x)),
-    y: Math.max(-orientation.height + 1, Math.min(BOARD_SIZE - 1, y)),
+    x: Math.max(-width + 1, Math.min(BOARD_SIZE - 1, x)),
+    y: Math.max(-height + 1, Math.min(BOARD_SIZE - 1, y)),
   };
   render();
 }
@@ -324,15 +627,31 @@ function render(): void {
   if (disposed || !gameState || !gameView) return;
   const state = gameState;
   const view = gameView;
-  const piece = selectedPiece();
-  renderGameView(view, state, selectedId, newBestThisRun);
+  renderGameView(
+    view,
+    state,
+    selectedId,
+    newBestThisRun,
+    currentTheme,
+    soundEnabled,
+    eraseMode,
+  );
   const canvas = gameContext?.canvas;
   if (!canvas) return;
-  const validity = drawBoard(canvas, state, piece, previewOrigin);
-  view.preview.textContent = !piece || !previewOrigin
-    ? "Select a piece to begin."
-    : placementFailureText(state, piece, previewOrigin);
-  if (validity === null && piece && previewOrigin) {
+  const validity = drawBoard(
+    canvas,
+    state,
+    selectedPiece(),
+    previewOrigin,
+    currentTheme,
+    highlightedPlacementId,
+  );
+  view.preview.textContent = eraseMode
+    ? "Choose an occupied piece to preview every surviving cell before erasing."
+    : !selectedPiece() || !previewOrigin
+      ? "Select a piece to begin."
+      : placementFailureText(state, selectedPiece()!, previewOrigin);
+  if (validity === null && selectedPiece() && previewOrigin) {
     view.preview.textContent = "The board preview is unavailable.";
   }
 }
@@ -343,10 +662,19 @@ function announce(message: string): void {
 
 function clearSessionReferences(): void {
   disposed = true;
+  for (const oscillator of activeOscillators) {
+    try {
+      oscillator.stop();
+    } catch {}
+  }
+  activeOscillators.clear();
   pendingPointer = null;
   suppressedClickButton = null;
   selectedId = null;
   previewOrigin = null;
+  highlightedPlacementId = null;
+  pendingEraseId = null;
+  eraseMode = false;
   gameContext = null;
   gameState = null;
   gameView = null;
@@ -374,12 +702,26 @@ const classicBlockPuzzle: GameModule = {
     newBestThisRun = false;
     pendingPointer = null;
     suppressedClickButton = null;
+    eraseMode = false;
+    highlightedPlacementId = null;
+    pendingEraseId = null;
+    audioFailureAnnounced = false;
+    activeOscillators.clear();
 
     const storage = context.storage.read("progress", BEST_SCORE_KEY, {
       version: BEST_SCORE_VERSION,
       defaultValue: 0,
       validate: isBestScore,
     });
+    const savedTheme = context.storage.read("preferences", THEME_KEY, {
+      version: THEME_VERSION,
+      defaultValue: null,
+      validate: (value: unknown): value is GameTheme | null => value === null || isThemePreference(value),
+    });
+    const systemTheme = typeof globalThis.matchMedia === "function" &&
+      globalThis.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    currentTheme = savedTheme.value ?? systemTheme;
+    soundEnabled = context.settings.value.effectsEnabled;
     gameState = createGameState(createRunSeed(), storage.value);
     context.container.dataset.hasProgress = "false";
     context.container.dataset.reducedMotion = String(context.settings.value.reducedMotion);
@@ -404,7 +746,14 @@ const classicBlockPuzzle: GameModule = {
     if (typeof ResizeObserver !== "undefined") {
       const observer = new ResizeObserver(() => {
         if (gameContext?.canvas && gameState) {
-          drawBoard(gameContext.canvas, gameState, selectedPiece(), previewOrigin);
+          drawBoard(
+            gameContext.canvas,
+            gameState,
+            selectedPiece(),
+            previewOrigin,
+            currentTheme,
+            highlightedPlacementId,
+          );
         }
       });
       observer.observe(canvas);
@@ -412,13 +761,22 @@ const classicBlockPuzzle: GameModule = {
     } else {
       context.resources.listen(globalThis.window, "resize", () => {
         if (gameContext?.canvas && gameState) {
-          drawBoard(gameContext.canvas, gameState, selectedPiece(), previewOrigin);
+          drawBoard(
+            gameContext.canvas,
+            gameState,
+            selectedPiece(),
+            previewOrigin,
+            currentTheme,
+            highlightedPlacementId,
+          );
         }
       });
     }
 
     const unsubscribeSettings = context.settings.subscribe((settings) => {
+      soundEnabled = settings.effectsEnabled;
       context.container.dataset.reducedMotion = String(settings.reducedMotion);
+      render();
     });
     context.resources.defer(unsubscribeSettings);
     context.resources.defer(clearSessionReferences);
@@ -426,8 +784,10 @@ const classicBlockPuzzle: GameModule = {
     render();
     if (storage.warning) {
       announce(`${storage.warning.message} Your best score starts at ${storage.value}.`);
+    } else if (savedTheme.warning) {
+      announce(`${savedTheme.warning.message} Using your system theme.`);
     } else {
-      announce("Place pieces to complete rows or columns.");
+      announce("Place pieces to complete rows or columns. Abilities are earned as you progress.");
     }
   },
 
@@ -442,7 +802,7 @@ const classicBlockPuzzle: GameModule = {
   pause(): void {
     gameState = pauseGame(currentState());
     render();
-    announce("Game paused. Your board and pieces are saved for this session.");
+    announce("Game paused. Your board and run progress are preserved.");
     currentView().resumeButton.focus();
   },
 
@@ -456,7 +816,7 @@ const classicBlockPuzzle: GameModule = {
   complete(): void {
     const state = currentState();
     if (state.status === "completed") return;
-    gameState = { ...state, status: "completed" };
+    gameState = { ...state, status: "completed", pausedFrom: null };
     selectedId = null;
     previewOrigin = null;
     render();

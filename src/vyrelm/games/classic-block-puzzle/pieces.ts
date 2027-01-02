@@ -49,6 +49,7 @@ export function getPieceTemplate(id: PieceTemplateId): (typeof PIECE_TEMPLATES)[
 }
 
 function normalizeCells(cells: readonly CellOffset[]): readonly CellOffset[] {
+  if (cells.length === 0) return [];
   const minX = Math.min(...cells.map((cell) => cell.x));
   const minY = Math.min(...cells.map((cell) => cell.y));
   return cells
@@ -56,9 +57,32 @@ function normalizeCells(cells: readonly CellOffset[]): readonly CellOffset[] {
     .sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
+export function normalizePieceCells(cells: readonly CellOffset[]): readonly CellOffset[] {
+  return normalizeCells(cells);
+}
+
 export function rotateCellsClockwise(cells: readonly CellOffset[]): readonly CellOffset[] {
+  if (cells.length === 0) return [];
   const height = Math.max(...cells.map((cell) => cell.y)) + 1;
   return normalizeCells(cells.map(({ x, y }) => ({ x: height - 1 - y, y: x })));
+}
+
+export function mirrorCellsHorizontally(cells: readonly CellOffset[]): readonly CellOffset[] {
+  if (cells.length === 0) return [];
+  const width = Math.max(...cells.map((cell) => cell.x)) + 1;
+  return normalizeCells(cells.map(({ x, y }) => ({ x: width - 1 - x, y })));
+}
+
+export function pieceGeometryKey(cells: readonly CellOffset[]): string {
+  return normalizeCells(cells).map(({ x, y }) => `${x},${y}`).join(";");
+}
+
+export function getPieceBounds(cells: readonly CellOffset[]): { readonly width: number; readonly height: number } {
+  if (cells.length === 0) return { width: 0, height: 0 };
+  return {
+    width: Math.max(...cells.map((cell) => cell.x)) + 1,
+    height: Math.max(...cells.map((cell) => cell.y)) + 1,
+  };
 }
 
 function orientationFor(rotation: number, cells: readonly CellOffset[]): PieceOrientation {
