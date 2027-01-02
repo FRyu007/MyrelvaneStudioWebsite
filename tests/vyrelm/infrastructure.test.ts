@@ -4,6 +4,7 @@ import { games } from "../../src/data/games.ts";
 import { AudioManager } from "../../src/vyrelm/services/audio.ts";
 import { NamespacedStorage, type StorageBackend } from "../../src/vyrelm/services/storage.ts";
 import { SettingsManager } from "../../src/vyrelm/services/settings.ts";
+import { PuzzleMusicPlayer, type MusicTimer } from "../../src/vyrelm/games/classic-block-puzzle/music.ts";
 import { GameRuntimeError } from "../../src/vyrelm/runtime/errors.ts";
 import { GameHost } from "../../src/vyrelm/runtime/host.ts";
 import type { GameModule } from "../../src/vyrelm/runtime/game-contract.ts";
@@ -24,6 +25,107 @@ class MemoryBackend implements StorageBackend {
 
   removeItem(key: string): void {
     this.#values.delete(key);
+  }
+}
+
+class FakeAudioParam {
+  value = 0;
+
+  setValueAtTime(value: number): void {
+    this.value = value;
+  }
+
+  linearRampToValueAtTime(value: number): void {
+    this.value = value;
+  }
+
+  exponentialRampToValueAtTime(value: number): void {
+    this.value = value;
+  }
+
+  cancelScheduledValues(): void {}
+}
+
+class FakeGainNode {
+  readonly gain = new FakeAudioParam();
+  disconnected = false;
+
+  connect(): void {}
+
+  disconnect(): void {
+    this.disconnected = true;
+  }
+}
+
+class FakeOscillatorNode {
+  readonly frequency = new FakeAudioParam();
+  readonly startTimes: number[] = [];
+  readonly stopTimes: number[] = [];
+  onended: (() => void) | null = null;
+  type: OscillatorType = "sine";
+  disconnected = false;
+
+  connect(): void {}
+
+  start(when = 0): void {
+    this.startTimes.push(when);
+  }
+
+  stop(when = 0): void {
+    this.stopTimes.push(when);
+  }
+
+  disconnect(): void {
+    this.disconnected = true;
+  }
+}
+
+class FakeAudioContext extends EventTarget {
+  state: AudioContextState = "suspended";
+  currentTime = 0;
+  readonly destination = {};
+  readonly gains: FakeGainNode[] = [];
+  readonly oscillators: FakeOscillatorNode[] = [];
+
+  createGain(): FakeGainNode {
+    const node = new FakeGainNode();
+    this.gains.push(node);
+    return node;
+  }
+
+  createOscillator(): FakeOscillatorNode {
+    const node = new FakeOscillatorNode();
+    this.oscillators.push(node);
+    return node;
+  }
+
+  async resume(): Promise<void> {
+    this.state = "running";
+  }
+
+  async close(): Promise<void> {
+    this.state = "closed";
+  }
+}
+
+class FakeMusicTimer implements MusicTimer {
+  callback: (() => void) | null = null;
+  starts = 0;
+  stops = 0;
+  intervalMs = 0;
+
+  schedule(callback: () => void, intervalMs: number): () => void {
+    this.starts += 1;
+    this.intervalMs = intervalMs;
+    this.callback = callback;
+    return () => {
+      if (this.callback === callback) this.callback = null;
+      this.stops += 1;
+    };
+  }
+
+  tick(): void {
+    this.callback?.();
   }
 }
 
@@ -68,6 +170,18 @@ test("resource scope runs cleanups once in reverse order, including duplicate ca
   unregisterPending();
   await disposal;
   assert.deepEqual(pendingSequence, ["first", "pending"]);
+});
+
+test("resource scope removes keyboard listeners when disposed", async () => {
+  const scope = new ResourceScope();
+  const target = new EventTarget();
+  let calls = 0;
+  scope.listen(target, "keydown", () => { calls += 1; });
+
+  target.dispatchEvent(new Event("keydown"));
+  await scope.dispose();
+  target.dispatchEvent(new Event("keydown"));
+  assert.equal(calls, 1);
 });
 
 test("registry preserves catalog IDs and does not load unimplemented or non-playable games", async () => {
@@ -194,6 +308,22 @@ test("settings normalize booleans and clamp volume values", () => {
   assert.equal(settings.value.reducedMotion, false);
 });
 
+test("music preferences persist independently from effects preferences", () => {
+  const backend = new MemoryBackend();
+  const settings = new SettingsManager(new NamespacedStorage(backend), false);
+  settings.update({ musicEnabled: false, musicVolume: 0.32, effectsEnabled: true, effectsVolume: 0.61 });
+
+  const restored = new SettingsManager(new NamespacedStorage(backend), false);
+  assert.deepEqual(
+    [restored.value.musicEnabled, restored.value.musicVolume, restored.value.effectsEnabled, restored.value.effectsVolume],
+    [false, 0.32, true, 0.61],
+  );
+  restored.update({ musicEnabled: true });
+  assert.equal(restored.value.effectsEnabled, true);
+  restored.update({ effectsEnabled: false });
+  assert.equal(restored.value.musicEnabled, true);
+});
+
 test("audio manager waits for a trusted user gesture and initializes only once", async () => {
   const settings = new SettingsManager(new NamespacedStorage(new MemoryBackend()), false);
   let contextCount = 0;
@@ -232,12 +362,78 @@ test("audio manager waits for a trusted user gesture and initializes only once",
   assert.deepEqual(gainValues, [0.8, 0.7, 0.8]);
   settings.update({ masterEnabled: false, musicVolume: 0.2, effectsEnabled: false });
   assert.deepEqual(gainValues.slice(-3), [0, 0.2, 0]);
+  settings.update({ masterEnabled: true, musicEnabled: false, effectsEnabled: true, effectsVolume: 0.6 });
+  assert.deepEqual(gainValues.slice(-3), [0.8, 0, 0.6]);
+  settings.update({ musicEnabled: true, musicVolume: 0.35, effectsEnabled: false });
+  assert.deepEqual(gainValues.slice(-3), [0.8, 0.35, 0]);
   await audio.enableFromUserGesture(trustedEvent);
   assert.equal(contextCount, 1);
 
   await audio.dispose();
   await audio.dispose();
   assert.equal(audio.state, "disposed");
+});
+
+test("puzzle BGM is gesture-gated, loops once, pauses, resumes, and releases audio resources", async () => {
+  const settings = new SettingsManager(new NamespacedStorage(new MemoryBackend()), false);
+  const context = new FakeAudioContext();
+  const audio = new AudioManager(settings, () => context as unknown as AudioContext);
+  const timer = new FakeMusicTimer();
+  let failures = 0;
+  const music = new PuzzleMusicPlayer(audio, settings, timer, () => { failures += 1; });
+
+  const syntheticEvent = new Event("click");
+  assert.equal((await music.startFromGesture(syntheticEvent))?.state, "blocked");
+  assert.equal(context.gains.length, 0);
+  assert.equal(timer.starts, 0);
+
+  const trustedEvent = new Event("click");
+  Object.defineProperty(trustedEvent, "isTrusted", { value: true });
+  assert.equal((await music.startFromGesture(trustedEvent))?.state, "ready");
+  assert.equal(context.state, "running");
+  assert.ok(context.gains.length > 3);
+  assert.equal(context.oscillators.length > 0, true);
+  assert.equal(timer.starts, 1);
+  assert.equal(timer.intervalMs, 100);
+  const firstVoiceCount = context.oscillators.length;
+
+  music.resume();
+  music.resume();
+  await music.startFromGesture(trustedEvent);
+  await music.startFromGesture(trustedEvent);
+  timer.tick();
+  assert.equal(timer.starts, 1);
+  assert.equal(context.oscillators.length, firstVoiceCount);
+
+  music.pause();
+  assert.equal(timer.callback, null);
+  assert.equal(context.oscillators.every((voice) => voice.stopTimes.length > 0), true);
+  music.resume();
+  assert.equal(timer.starts, 2);
+
+  settings.update({ musicEnabled: false });
+  assert.equal(timer.callback, null);
+  assert.equal(settings.value.effectsEnabled, true);
+  settings.update({ musicEnabled: true });
+  assert.equal(timer.starts, 3);
+
+  context.state = "suspended";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(timer.callback, null);
+  context.state = "running";
+  context.dispatchEvent(new Event("statechange"));
+  assert.equal(timer.starts, 4);
+  assert.equal(timer.callback !== null, true);
+
+  const trackGain = context.gains[3]!;
+  music.dispose();
+  assert.equal(timer.callback, null);
+  assert.equal(trackGain.disconnected, true);
+  assert.equal(context.oscillators.every((voice) => voice.disconnected), true);
+  settings.update({ musicEnabled: false });
+  assert.equal(timer.starts, 4);
+  assert.equal(failures, 0);
+  await audio.dispose();
 });
 
 test("game host initializes lazily, handles visibility, recovers, and disposes resources", async () => {

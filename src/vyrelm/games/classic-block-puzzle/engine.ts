@@ -76,7 +76,7 @@ export interface ObjectiveDifficulty {
   readonly countMax: number;
   readonly targetMin: number;
   readonly targetMax: number;
-  readonly totalTargetBudget: number;
+  readonly totalTarget: number;
 }
 
 export interface CompletedLines {
@@ -169,9 +169,10 @@ const COLOR_INDEX: Readonly<Record<PieceColor, number>> = {
   blue: 2,
   green: 3,
   purple: 4,
+  orange: 5,
 };
 
-const COLOR_FROM_INDEX: readonly (PieceColor | null)[] = [null, "red", "blue", "green", "purple"];
+const COLOR_FROM_INDEX: readonly (PieceColor | null)[] = [null, "red", "blue", "green", "purple", "orange"];
 
 function colorIndex(color: PieceColor): number {
   return COLOR_INDEX[color];
@@ -181,25 +182,17 @@ export function getObjectiveDifficulty(level: number): ObjectiveDifficulty {
   if (!Number.isSafeInteger(level) || level < 1) {
     throw new RangeError("Level must be a positive safe integer.");
   }
-  if (level <= 5) {
-    return { countMin: 1, countMax: 2, targetMin: 2, targetMax: 4, totalTargetBudget: 8 };
+  const totalTarget = level * 3 + 12;
+  if (!Number.isSafeInteger(totalTarget)) {
+    throw new RangeError("Level objective total exceeds the supported safe integer range.");
   }
-  if (level <= 10) {
-    return { countMin: 2, countMax: 2, targetMin: 3, targetMax: 5, totalTargetBudget: 10 };
-  }
-  if (level <= 20) {
-    return { countMin: 2, countMax: 3, targetMin: 3, targetMax: 5, totalTargetBudget: 14 };
-  }
-  if (level <= 50) {
-    return { countMin: 2, countMax: 3, targetMin: 4, targetMax: 6, totalTargetBudget: 18 };
-  }
-  const targetMin = Math.min(8, 5 + Math.floor((level - 51) / 25));
+  const targetMin = Math.max(1, Math.floor(totalTarget / 10));
   return {
-    countMin: 2,
-    countMax: 3,
+    countMin: 3,
+    countMax: 5,
     targetMin,
-    targetMax: Math.min(8, targetMin + 2),
-    totalTargetBudget: Math.min(24, targetMin * 3 + 6),
+    targetMax: Math.ceil(totalTarget * 0.7),
+    totalTarget,
   };
 }
 
@@ -219,23 +212,39 @@ export function generateLevelObjectives(
     [colorBag[index], colorBag[choice.value]] = [colorBag[choice.value]!, colorBag[index]!];
   }
 
-  const objectives: ColorObjective[] = [];
-  let assignedTarget = 0;
+  const selectedColors: PieceColor[] = [];
   for (let index = 0; index < count; index += 1) {
     const color = colorBag[index];
     if (!color) throw new Error("Objective color selection returned an invalid color.");
-    const remaining = count - index - 1;
-    const maximum = Math.min(
-      difficulty.targetMax,
-      difficulty.totalTargetBudget - assignedTarget - remaining * difficulty.targetMin,
-    );
-    const targetRange = Math.max(0, maximum - difficulty.targetMin);
-    const targetRoll = nextRandomInteger(randomState, targetRange);
-    randomState = targetRoll.state;
-    const target = difficulty.targetMin + targetRoll.value;
-    assignedTarget += target;
-    objectives.push({ color, target, cleared: 0 });
+    selectedColors.push(color);
   }
+
+  const weights: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const weightRoll = nextRandomInteger(randomState, 100);
+    randomState = weightRoll.state;
+    weights.push(50 + weightRoll.value);
+  }
+
+  const distributable = difficulty.totalTarget - count * difficulty.targetMin;
+  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+  const shares = weights.map((weight) => distributable * weight / weightTotal);
+  const allocations = shares.map(Math.floor);
+  let remainder = distributable - allocations.reduce((sum, allocation) => sum + allocation, 0);
+  const shareOrder = shares
+    .map((share, index) => ({ index, fraction: share - Math.floor(share) }))
+    .sort((left, right) => right.fraction - left.fraction);
+  for (let index = 0; remainder > 0; index += 1) {
+    const share = shareOrder[index % shareOrder.length];
+    if (!share) break;
+    allocations[share.index] = (allocations[share.index] ?? 0) + 1;
+    remainder -= 1;
+  }
+  const objectives = selectedColors.map((color, index) => ({
+    color,
+    target: difficulty.targetMin + (allocations[index] ?? 0),
+    cleared: 0,
+  }));
   return { objectives, randomState };
 }
 

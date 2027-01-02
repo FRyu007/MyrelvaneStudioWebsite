@@ -21,6 +21,7 @@ import {
   hasAnyLegalPlacement,
   hasUsableRecoveryAbility,
   isAbilityInventory,
+  isBoardColors,
   isBestScore,
   isGameOver,
   isThemePreference,
@@ -34,6 +35,11 @@ import {
   type PieceInstance,
 } from "../../src/vyrelm/games/classic-block-puzzle/engine.ts";
 import { PIECE_COLORS, type PieceColor } from "../../src/vyrelm/games/classic-block-puzzle/colors.ts";
+import {
+  availableTrayPiece,
+  isEditableKeyboardTarget,
+  trayShortcutSlot,
+} from "../../src/vyrelm/games/classic-block-puzzle/keyboard.ts";
 import {
   calculateBoardSize,
   calculateLandscapeBoardSize,
@@ -359,6 +365,53 @@ test("piece colors use an independent seeded stream with balanced color bags", (
     longestStreak = Math.max(longestStreak, currentStreak);
   }
   assert.ok(longestStreak <= 2);
+
+  const generatedColors = new Set<PieceColor>();
+  let game = createGameState(seed);
+  for (let tray = 0; tray < 100; tray += 1) {
+    for (const piece of game.tray) generatedColors.add(piece.color);
+    game = createGameState((game.seed + 1) >>> 0);
+  }
+  assert.deepEqual(generatedColors, new Set(PIECE_COLORS.map((color) => color.id)));
+});
+
+test("A/S/D select tray slots without repeating, modifiers, or editable targets", () => {
+  const keyEvent = (key: string, overrides: Partial<{
+    repeat: boolean;
+    altKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+  }> = {}) => ({
+    key,
+    repeat: overrides.repeat ?? false,
+    altKey: overrides.altKey ?? false,
+    ctrlKey: overrides.ctrlKey ?? false,
+    metaKey: overrides.metaKey ?? false,
+  });
+  assert.equal(trayShortcutSlot(keyEvent("a"), false), 0);
+  assert.equal(trayShortcutSlot(keyEvent("S"), false), 1);
+  assert.equal(trayShortcutSlot(keyEvent("d"), false), 2);
+  assert.equal(trayShortcutSlot(keyEvent("x"), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a", { repeat: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("s", { ctrlKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("d", { altKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a", { metaKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a"), true), null);
+
+  for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.equal(isEditableKeyboardTarget({ tagName }), true);
+  }
+  assert.equal(isEditableKeyboardTarget({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(isEditableKeyboardTarget({
+    tagName: "SPAN",
+    closest: (selector) => selector.includes("contenteditable") ? {} : null,
+  }), true);
+  assert.equal(isEditableKeyboardTarget({ tagName: "BUTTON" }), false);
+
+  const tray = [{ consumed: false }, { consumed: true }];
+  assert.equal(availableTrayPiece(tray, 0), tray[0]);
+  assert.equal(availableTrayPiece(tray, 1), null);
+  assert.equal(availableTrayPiece(tray, 2), null);
 });
 
 test("trays remain stable until every piece is placed", () => {
@@ -523,20 +576,58 @@ function stateReadyToCompleteObjectives(
 
 test("objective difficulty is bounded and deterministic through all progression bands", () => {
   const seed = createObjectiveSeed(4321);
-  const levels = [1, 5, 6, 10, 11, 20, 21, 50, 51, 76, 101, 501];
-  for (const level of levels) {
-    const first = generateLevelObjectives(level, seed);
-    assert.deepEqual(first, generateLevelObjectives(level, seed));
+  const counts = new Set<number>();
+  const colors = new Set<PieceColor>();
+  let randomState = seed;
+  let previousTotal = 0;
+  for (let level = 1; level <= 300; level += 1) {
+    const first = generateLevelObjectives(level, randomState);
+    assert.deepEqual(first, generateLevelObjectives(level, randomState));
+    randomState = first.randomState;
     const difficulty = getObjectiveDifficulty(level);
     assert.ok(first.objectives.length >= difficulty.countMin);
     assert.ok(first.objectives.length <= difficulty.countMax);
+    counts.add(first.objectives.length);
+    for (const objective of first.objectives) colors.add(objective.color);
     assert.ok(first.objectives.every((objective) =>
       objective.target >= difficulty.targetMin && objective.target <= difficulty.targetMax));
-    assert.ok(first.objectives.reduce((sum, objective) => sum + objective.target, 0) <= difficulty.totalTargetBudget);
+    const total = first.objectives.reduce((sum, objective) => sum + objective.target, 0);
+    assert.equal(total, difficulty.totalTarget);
+    assert.ok(total >= previousTotal);
+    previousTotal = total;
     assert.equal(new Set(first.objectives.map((objective) => objective.color)).size, first.objectives.length);
   }
-  assert.ok(getObjectiveDifficulty(101).targetMin > getObjectiveDifficulty(51).targetMin);
+  assert.deepEqual(counts, new Set([3, 4, 5]));
+  assert.deepEqual(colors, new Set(PIECE_COLORS.map((color) => color.id)));
+  assert.equal(getObjectiveDifficulty(46).totalTarget, 150);
+  assert.equal(getObjectiveDifficulty(1).totalTarget, 15);
   assert.throws(() => getObjectiveDifficulty(0), RangeError);
+});
+
+test("the fifth palette color is valid on the board and counts toward its objective", () => {
+  const colors = createEmptyBoardColors();
+  colors[0] = 5;
+  assert.equal(isBoardColors(colors), true);
+  colors[0] = 6;
+  assert.equal(isBoardColors(colors), false);
+
+  const board = createEmptyBoard();
+  const boardColors = createEmptyBoardColors();
+  for (let x = 1; x < BOARD_SIZE; x += 1) {
+    board[x] = 11;
+    boardColors[x] = 5;
+  }
+  const state = stateWithTray(["dot", "dot", "dot"], {
+    board,
+    boardColors,
+    objectives: [{ color: "orange", target: 8, cleared: 0 }],
+    pieceColors: ["orange", "blue", "green"],
+  });
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.clearedColors.orange, 8);
+  assert.deepEqual(result.objectives, [{ color: "orange", target: 8, cleared: 8 }]);
 });
 
 test("objective completion counts unique colored cells from a simultaneous row and column clear", () => {

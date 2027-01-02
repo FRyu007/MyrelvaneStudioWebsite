@@ -22,7 +22,7 @@ There are no timers, lives, currencies, rerolls, random scoring bonuses, or free
 | Gravity | None. Empty cells remain empty after a clear or Erase; other pieces never shift. |
 | Piece pool | Exactly the 14 immutable templates in §4. Every template appears once per shuffle-bag cycle. |
 | Initial piece orientation | Each piece starts in the exact template orientation listed in §4. |
-| Piece color | Each dealt piece receives one seeded color from the balanced four-color bag in §5. All of its cells share that color. |
+| Piece color | Each dealt piece receives one seeded color from the balanced five-color bag in §5. All of its cells share that color. |
 | Normal transformation | No free rotation or mirroring. Rotate and Reverse require and consume a charge when they change the piece's occupied-cell geometry. |
 | Tray | Exactly three distinct piece instances. They may be placed in any order. |
 | Placement | Every transformed piece cell must be in bounds and empty. Occupied cells cannot overlap. |
@@ -33,7 +33,7 @@ There are no timers, lives, currencies, rerolls, random scoring bonuses, or free
 | Level progress | Every color target in the current level must be met by cells removed in line clears. Tray count and score never advance a level. |
 | New-run abilities | Rotate 0, Reverse 0, Erase 0. |
 | Ability cap | No fixed cap; charges are validated non-negative safe integers. |
-| Persistence | Persist only the best score and explicit theme/sound preferences using the existing scoped storage. Level, tray, board, seed, bag, and charges are run-session state. |
+| Persistence | Persist only the best score and explicit theme/audio preferences using the existing scoped storage. Level, tray, board, seed, bag, and charges are run-session state. |
 
 ## 3. Placement and turn transaction
 
@@ -92,11 +92,11 @@ return (t ^ (t >>> 14)) >>> 0
 
 The operators are JavaScript's 32-bit bitwise XOR, OR, unsigned right shift, and `Math.imul`. For Fisher–Yates, iterate `i` from 13 down through 1 and swap the item at `i` with `j`, where `j` is the next uniform integer in `[0,i]` from that PRNG. Let `range = i + 1`, `limit = floor(2^32 / range) * range`; draw unsigned values until one is less than `limit`, then set `j = value % range`. Continue the same PRNG state across bag refills; do not reseed each cycle.
 
-The run state includes independent deterministic streams for shape draws, color draws, level objectives, and milestone rewards. Color uses a separate seed and a balanced bag containing one of each color; each piece draws one color and all its cells retain it. Re-shuffle the color bag only after all four entries have been drawn. Objective generation uses its own seed/state and never consumes shape, color, or reward randomness. Given the same seed, generator versions, and ordered actions, all shapes, colors, objectives, and rewards are identical.
+The run state includes independent deterministic streams for shape draws, color draws, level objectives, and milestone rewards. Color uses a separate seed and a balanced bag containing one of each of the five colors; each piece draws one color and all its cells retain it. Re-shuffle the color bag only after all five entries have been drawn. Objective generation uses its own seed/state and never consumes shape, color, or reward randomness. Given the same seed, generator versions, and ordered actions, all shapes, colors, objectives, and rewards are identical.
 
-The four piece colors are Red `#EF6262`, Blue `#55C7DF`, Green `#B9EB6B`, and Purple `#8B75FF`. Persist each occupied cell's color alongside its placement owner so line clearing can count the original color. Erase clears ownership and color without granting objective progress. The board and current objective progress are run-session state, not persistent storage.
+The five piece colors are Red `#EF6262`, Blue `#55C7DF`, Green `#B9EB6B`, Purple `#8B75FF`, and Orange `#F4A340`. Persist each occupied cell's color alongside its placement owner so line clearing can count the original color. Erase clears ownership and color without granting objective progress. The board and current objective progress are run-session state, not persistent storage.
 
-Objective counts use bounded profiles: levels 1–5 have one or two targets of 2–4 blocks (combined budget 8); 6–10 have two targets of 3–5 (budget 10); 11–20 have two or three targets of 3–5 (budget 14); 21–50 have two or three targets of 4–6 (budget 18). Starting at 51, target minimum increases by one every 25 levels to a cap of 8, target maximum is at most two above its minimum, and the total budget is `min(24, 3 * targetMin + 6)`. Targets use distinct colors within a level, are generated deterministically, and their total is bounded by the occupied-cell capacity of up to three line clears on an 8 × 8 board.
+Each level has three, four, or five distinct color targets selected deterministically from the same five-color palette as the piece generator. The exact combined target is `12 + 3 * level`, so level 1 begins at 15 cells, level 46 totals 150, and a higher level never has a lower combined requirement. Distribute that total across the selected colors with seeded weights while keeping each target within explicit per-level bounds. Objectives and piece colors use separate seeded streams; balanced color bags keep every objective color available during play.
 
 Production creates one run seed with `crypto.getRandomValues` when available. If it is unavailable, hash the UTF-8 bytes of `${Date.now()}:${counter}` with 32-bit FNV-1a (offset basis `0x811C9DC5`, prime `0x01000193`) to form the seed; `counter` increments for each run in the current page. This fallback is for run variation, not security. Randomness is used only to choose the initial seed, never to draw pieces or score. Do not call `Math.random`. Tests inject fixed seeds and assert exact reproducible sequences. Any future change to the PRNG or shuffle algorithm requires an explicit generator-version change.
 
@@ -247,7 +247,7 @@ Each ability control has a persistent name, concise explanation, and visible cha
 
 - Touch and mouse: select a tray piece, use the visible Rotate or Reverse control, then tap/click a board cell to place using that cell as the normalized top-left origin; drag-and-drop is also supported.
 - Erase: activate Erase mode, select a placed instance by a surviving cell or accessible instance entry, review the highlighted cells, then confirm or cancel.
-- Keyboard: Tab/Shift+Tab reach every control; Enter/Space activate focused controls; arrow keys move the selected-piece placement preview one cell; Enter/Space commits only a valid placement; Escape cancels the current selection or Erase selection. The visible Rotate control spends one Rotate charge—there is never free keyboard rotation. Other abilities remain operable through their visible, keyboard-focusable controls.
+- Keyboard: A/S/D select the left/middle/right unused tray piece; the hint is shown on desktop. Tab/Shift+Tab reach every control; Enter/Space activate focused controls; arrow keys move the selected-piece placement preview one cell; Enter/Space commits only a valid placement; Escape cancels the current selection or Erase selection. The visible Rotate control spends one Rotate charge—there is never free keyboard rotation. Other abilities remain operable through their visible, keyboard-focusable controls. Shortcuts do not fire while typing or while the game is outside an active state.
 - All input paths use the same validation, transformation, ownership, charge, and state-transition functions. Canceling an Erase selection or invalid placement never spends a charge.
 - Provide visible focus states, accessible names, restrained live announcements for placements, score, charges, level transitions, Recovery, and game over. Do not announce every pointer-move preview. Do not trap focus; return focus appropriately after a dialog or screen transition.
 
@@ -257,9 +257,9 @@ Respect `prefers-reduced-motion` and shared reduced-motion settings. Any optiona
 
 Use the existing VYRELM Modern Playful Arcade identity: `#F5F6FA` page background, `#11172B` primary text and controls, and restrained `#8B75FF`, `#B9EB6B`, `#FF8C77`, and `#55C7DF` accents. Use system fonts, CSS, Canvas 2D, and semantic HTML only; no downloaded fonts, stock imagery, game engine, or icon package.
 
-The Classic interface supports two complete themes. Light uses `#F5F6FA`, `#191D2C`, `#707587`, `#FFFFFF`, and the four arcade accents. Dark uses `#10131D`, `#191F2D`, `#242B3B`, `#394257`, `#F4F5FA`, `#A7B0C0`, `#A996FF`, `#C7EF84`, `#FF9785`, and `#66D4E5`. Initial theme follows `prefers-color-scheme` only when no manual choice is stored. A visible theme toggle persists the manual choice through namespaced game preferences and never mutates game state. Canvas colors switch with the theme.
+The Classic interface supports two complete themes. Light uses `#F5F6FA`, `#191D2C`, `#707587`, `#FFFFFF`, and the five arcade colors. Dark uses `#10131D`, `#191F2D`, `#242B3B`, `#394257`, `#F4F5FA`, `#A7B0C0`, `#A996FF`, `#C7EF84`, `#FF9785`, `#66D4E5`, and `#FFC15E`. Initial theme follows `prefers-color-scheme` only when no manual choice is stored. A visible theme toggle persists the manual choice through namespaced game preferences and never mutates game state. Canvas colors switch with the theme.
 
-The game also exposes a sound-effects toggle. Procedural Web Audio sounds cover placement, invalid placement, line clearing, objective progress/completion, Rotate, Reverse, Erase, tray completion, level completion, rewards, pause, resume, and game over. Audio initializes only after a trusted user gesture and uses existing shared effects settings and effects volume. Browser or Web Audio failure never interrupts gameplay.
+The game exposes independent sound-effects and background-music settings. Procedural Web Audio effects cover placement, invalid placement, line clearing, objective progress/completion, Rotate, Reverse, Erase, tray completion, level completion, rewards, pause, resume, and game over. Original, softly sequenced ambient music uses the shared music channel, enable preference, and volume; it begins only after a trusted game interaction, fades on pause, resumes with play, and stops on completion/disposal. AudioContext suspension and visibility changes stop scheduling safely. Effects and music preferences/volume remain independent, and audio failure never interrupts gameplay.
 
 The active game route must fit one viewport without vertical or horizontal scrolling, including controls and overlays. Apply the overflow constraint only to this route. Support viewports down to **320 CSS pixels**:
 
@@ -289,14 +289,14 @@ Persist the best score and explicit game preferences only. Use the existing `con
 - Read during new-run initialization. Missing or malformed data uses 0; surface any available warning through the existing storage result mechanism.
 - Write only when a placement makes the run score exceed the loaded best. Erase never reduces best score.
 - Persist an explicit Light or Dark theme in the `preferences` area as key `theme`, schema version `1`. Missing theme preference uses the system `prefers-color-scheme`.
-- Persist the shared effects-enabled/sound preference through the existing SettingsManager and shared settings storage. Theme and sound changes never mutate run state.
+- Persist the shared effects-enabled and music-enabled preferences and independent effects/music volumes through the existing SettingsManager and shared settings storage. Theme and audio changes never mutate run state.
 - Never persist the board, placement ownership/colors, tray, seed, bag/PRNG state, current level/objectives/progress, ability charges, transformed piece geometry, or personal/cloud data. These are session-only.
 - If storage is unavailable or a write fails/quota is exceeded, continue with an in-memory best for the current page/session and use the shared warning behavior. Storage failure must not interrupt a run.
 - Reset a saved best score by clearing the browser's VYRELM site data/storage. There is no in-game best-score reset control.
 
 ## 15. Technical model
 
-- `Board`: fixed-length 64-cell owner array plus a parallel color array; `0` is empty and positive owner IDs map each occupied cell to one stable placement. Color values map to the four piece colors in §5.
+- `Board`: fixed-length 64-cell owner array plus a parallel color array; `0` is empty and positive owner IDs map each occupied cell to one stable placement. Color values map to the five piece colors in §5.
 - `PieceTemplate`: immutable ID and exact normalized integer `(column,row)` offsets from §4, plus its descriptive size band.
 - `PieceInstance`: unique run-local tray ID, template ID, seeded color, current normalized cell offsets, and available/consumed state. Initial offsets exactly match the template. Never mutate template data.
 - `Tray`: three distinct instances with stable identities until all three have been placed. Transformations update only the selected instance's current geometry.
@@ -359,8 +359,8 @@ Render only on initialization, resize, selection/preview change, placement/clear
 | Scoring | A 1-, 2-, 3-, and 4-line clear yields bonuses 10, 30, 60, and 100. Total equals placed-cell count plus bonus; invalid actions, abilities, and level completion add no points. |
 | Simultaneous clear | Full row and column sets are found from the same post-placement board; their union is cleared once, with every completed line counted for score. |
 | Shuffle bag | Each bag cycle contains every one of the 14 IDs exactly once. Fixed seeds produce exact repeatable orders across bag refills. Abilities do not advance or reshuffle the bag. |
-| Piece colors | Every piece uses one color for all its cells. Fixed seeds reproduce colors; the color RNG is independent from shape, objective, and reward streams. Each balanced color bag contains all four colors exactly once. |
-| Objective generation | Fixed seeds reproduce objective colors/counts. Targets remain within the explicit difficulty profile and total target budget; each level uses distinct colors. |
+| Piece colors | Every piece uses one color for all its cells. Fixed seeds reproduce colors; the color RNG is independent from shape, objective, and reward streams. Each balanced color bag contains all five colors exactly once. |
+| Objective generation | Fixed seeds reproduce three-to-five distinct objective colors and allocations. Every color can be generated for pieces, and the exact total increases by three each level without decreases. |
 | Objective progress | Only occupied cells removed by a line clear count. A row/column intersection counts once; line score counts both. Erase and placed-but-surviving cells add no progress. |
 | Objective completion | Every target is required. Progress is clamped at target; excess is discarded. Completion stops gameplay input, preserves board/score/tray/RNG/charges, and does not award same-clear progress to the next level. |
 | Level transition | Continue advances one level, creates new objectives, resets only their progress, preserves unused tray pieces, and deals a new tray only when the previous tray was exhausted. |
@@ -379,6 +379,8 @@ Render only on initialization, resize, selection/preview change, placement/clear
 | Reduced motion | Reduced motion skips optional animation; board ownership, score, charge, tray, and progression results remain identical. |
 | Lifecycle/resource safety | Natural game over signals completion once; pause/resume and host-driven disposal use the existing lifecycle; listeners, observers, and timers are released through the existing resource scope. |
 | Accessibility | Objectives provide a color swatch, readable color name, count, and progress bar. Piece colors also use subtle shape markers and accessible names; color alone is not the only signal. |
+| Tray shortcuts | A/S/D select only an available piece from the corresponding slot, match mouse selection, ignore repeats/modifiers/editable controls, and are removed with the game resource scope. |
+| Audio settings | Music starts only from a trusted gesture, pauses/resumes without duplicate scheduling, responds to context suspension, disposes voices/timers on completion, and preserves independent music/effects settings. |
 | One-screen route | Only the active game route constrains page overflow. `100dvh`/fallback and safe areas are respected; dialogs remain within the viewport and canvas redraws on resize. |
 
 ## 18. Deferred playtesting questions

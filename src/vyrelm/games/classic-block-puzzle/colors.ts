@@ -3,6 +3,7 @@ export const PIECE_COLORS = [
   { id: "blue", name: "Blue", hex: "#55C7DF", darkHex: "#66D4E5", pattern: "◆" },
   { id: "green", name: "Green", hex: "#B9EB6B", darkHex: "#C7EF84", pattern: "▲" },
   { id: "purple", name: "Purple", hex: "#8B75FF", darkHex: "#A996FF", pattern: "■" },
+  { id: "orange", name: "Orange", hex: "#F4A340", darkHex: "#FFC15E", pattern: "✚" },
 ] as const;
 
 export type PieceColor = (typeof PIECE_COLORS)[number]["id"];

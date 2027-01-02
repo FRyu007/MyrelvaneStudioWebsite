@@ -25,6 +25,9 @@ export interface GameView {
   readonly eraseButton: HTMLButtonElement;
   readonly themeButton: HTMLButtonElement;
   readonly soundButton: HTMLButtonElement;
+  readonly bgmButton: HTMLButtonElement;
+  readonly bgmVolume: HTMLInputElement;
+  readonly bgmVolumeValue: HTMLOutputElement;
   readonly restartButton: HTMLButtonElement;
   readonly pausePanel: HTMLElement;
   readonly resumeButton: HTMLButtonElement;
@@ -114,7 +117,27 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   themeButton.setAttribute("aria-label", "Switch to dark theme");
   const soundButton = createActionButton("sound", "Sound on", "cbp-button cbp-button-compact");
   soundButton.setAttribute("aria-label", "Turn sound effects off");
-  preferences.append(themeButton, soundButton);
+  const audioSettings = createElement("details", "cbp-audio-settings");
+  const audioSummary = createElement("summary", "cbp-button cbp-button-compact", "Audio");
+  audioSummary.setAttribute("aria-label", "Audio settings");
+  const audioPanel = createElement("div", "cbp-audio-settings-panel");
+  const bgmButton = createActionButton("bgm-toggle", "BGM on", "cbp-button cbp-button-compact");
+  bgmButton.setAttribute("aria-pressed", "true");
+  bgmButton.setAttribute("aria-label", "Turn background music off");
+  const bgmVolumeLabel = createElement("label", "cbp-audio-volume", "BGM volume");
+  const bgmVolume = createElement("input", "cbp-audio-volume-input");
+  bgmVolume.type = "range";
+  bgmVolume.min = "0";
+  bgmVolume.max = "1";
+  bgmVolume.step = "0.01";
+  bgmVolume.value = "0.7";
+  bgmVolume.dataset.gameSetting = "music-volume";
+  bgmVolume.setAttribute("aria-label", "Background music volume");
+  const bgmVolumeValue = createElement("output", "cbp-audio-volume-value", "70%");
+  bgmVolumeLabel.append(bgmVolume, bgmVolumeValue);
+  audioPanel.append(bgmButton, bgmVolumeLabel);
+  audioSettings.append(audioSummary, audioPanel);
+  preferences.append(themeButton, soundButton, audioSettings);
   header.append(backLink, levelInfo, scoreGroup, preferences);
 
   const layout = createElement("div", "cbp-game-layout");
@@ -140,6 +163,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   objectives.setAttribute("role", "group");
   objectives.setAttribute("aria-label", "Level objectives");
   const trayHeading = createElement("h2", "cbp-section-title", "Your pieces");
+  const keyboardHint = createElement("p", "cbp-keyboard-hint", "A LEFT | S MIDDLE | D RIGHT");
   const tray = createElement("div", "cbp-piece-tray");
   tray.setAttribute("aria-label", "Current tray");
   tray.setAttribute("role", "group");
@@ -167,7 +191,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   status.setAttribute("aria-atomic", "true");
-  sidePanel.append(objectives, trayHeading, tray, controls, eraseTargets, status);
+  sidePanel.append(objectives, trayHeading, keyboardHint, tray, controls, eraseTargets, status);
 
   const pausePanel = createElement("section", "cbp-state-panel");
   pausePanel.hidden = true;
@@ -234,6 +258,9 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
     eraseButton,
     themeButton,
     soundButton,
+    bgmButton,
+    bgmVolume,
+    bgmVolumeValue,
     restartButton,
     pausePanel,
     resumeButton,
@@ -259,6 +286,7 @@ export function createGameView(container: HTMLElement, canvas: HTMLCanvasElement
 function updatePieceButton(
   button: HTMLButtonElement,
   piece: PieceInstance,
+  slot: number,
   selected: boolean,
   enabled: boolean,
 ): void {
@@ -266,12 +294,13 @@ function updatePieceButton(
   const color = getPieceColor(piece.color);
   const { width, height } = getPieceBounds(piece.cells);
   button.dataset.pieceInstance = String(piece.instanceId);
+  button.dataset.pieceSlot = String(slot + 1);
   button.dataset.pieceColor = piece.color;
   button.disabled = !enabled || piece.consumed;
   button.setAttribute("aria-pressed", String(selected));
   button.setAttribute(
     "aria-label",
-    `Piece ${piece.instanceId % 3 + 1}: ${template.name}, ${color.name}, ${template.cells.length} cells${piece.consumed ? ", used" : ""}`,
+    `Piece ${slot + 1}: ${template.name}, ${color.name}, ${template.cells.length} cells${piece.consumed ? ", used" : ""}`,
   );
   button.classList.toggle("is-selected", selected);
   button.classList.toggle("is-consumed", piece.consumed);
@@ -294,10 +323,10 @@ function updatePieceButton(
   button.replaceChildren(shape, label, stateLabel);
 }
 
-function createPieceButton(piece: PieceInstance, selected: boolean, enabled: boolean): HTMLButtonElement {
+function createPieceButton(piece: PieceInstance, slot: number, selected: boolean, enabled: boolean): HTMLButtonElement {
   const button = createElement("button", "cbp-piece-button");
   button.type = "button";
-  updatePieceButton(button, piece, selected, enabled);
+  updatePieceButton(button, piece, slot, selected, enabled);
   return button;
 }
 
@@ -335,6 +364,8 @@ export function renderGameView(
   newBestThisRun: boolean,
   theme: GameTheme,
   soundEnabled: boolean,
+  musicEnabled: boolean,
+  musicVolume: number,
   eraseMode: boolean,
 ): void {
   const active = state.status === "playing" || state.status === "recovery";
@@ -369,15 +400,16 @@ export function renderGameView(
   const matchesCurrentTray = existingButtons.length === state.tray.length &&
     state.tray.every((piece, index) => existingButtons[index]?.dataset.pieceInstance === String(piece.instanceId));
   if (!matchesCurrentTray) {
-    view.tray.replaceChildren(...state.tray.map((piece) => createPieceButton(
+    view.tray.replaceChildren(...state.tray.map((piece, index) => createPieceButton(
       piece,
+      index,
       piece.instanceId === selectedId,
       active,
     )));
   } else {
     state.tray.forEach((piece, index) => {
       const button = existingButtons[index];
-      if (button) updatePieceButton(button, piece, piece.instanceId === selectedId, active);
+      if (button) updatePieceButton(button, piece, index, piece.instanceId === selectedId, active);
     });
   }
 
@@ -408,6 +440,11 @@ export function renderGameView(
   view.themeButton.setAttribute("aria-label", `Switch to ${theme === "light" ? "dark" : "light"} theme`);
   view.soundButton.textContent = soundEnabled ? "Sound on" : "Sound off";
   view.soundButton.setAttribute("aria-label", `Turn sound effects ${soundEnabled ? "off" : "on"}`);
+  view.bgmButton.textContent = musicEnabled ? "BGM on" : "BGM off";
+  view.bgmButton.setAttribute("aria-pressed", String(musicEnabled));
+  view.bgmButton.setAttribute("aria-label", `Turn background music ${musicEnabled ? "off" : "on"}`);
+  view.bgmVolume.value = String(musicVolume);
+  view.bgmVolumeValue.value = `${Math.round(musicVolume * 100)}%`;
   view.finalScore.textContent = `Final score: ${state.score} · Best: ${state.bestScore}`;
   view.newBest.hidden = !newBestThisRun;
 

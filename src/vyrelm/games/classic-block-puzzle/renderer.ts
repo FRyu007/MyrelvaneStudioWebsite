@@ -11,8 +11,8 @@ interface BoardColors {
   readonly board: string;
   readonly empty: string;
   readonly grid: string;
-  readonly occupied: readonly [string, string, string, string];
-  readonly occupiedEdges: readonly [string, string, string, string];
+  readonly occupied: readonly [string, string, string, string, string];
+  readonly occupiedEdges: readonly [string, string, string, string, string];
   readonly valid: string;
   readonly validEdge: string;
   readonly invalid: string;
@@ -26,8 +26,8 @@ const COLORS: Readonly<Record<GameTheme, BoardColors>> = {
     board: "#ffffff",
     empty: "#f5f6fa",
     grid: "#dfe1e9",
-    occupied: ["#ef6262", "#55c7df", "#b9eb6b", "#8b75ff"],
-    occupiedEdges: ["#a63e3e", "#1a7789", "#506d26", "#6652d4"],
+    occupied: ["#ef6262", "#55c7df", "#b9eb6b", "#8b75ff", "#f4a340"],
+    occupiedEdges: ["#a63e3e", "#1a7789", "#506d26", "#6652d4", "#985900"],
     valid: "#b9eb6b",
     validEdge: "#32451d",
     invalid: "#ff8c77",
@@ -39,8 +39,8 @@ const COLORS: Readonly<Record<GameTheme, BoardColors>> = {
     board: "#191f2d",
     empty: "#242b3b",
     grid: "#394257",
-    occupied: ["#ff8585", "#66d4e5", "#c7ef84", "#a996ff"],
-    occupiedEdges: ["#a94f4f", "#317d8a", "#617d38", "#7462cb"],
+    occupied: ["#ff8585", "#66d4e5", "#c7ef84", "#a996ff", "#ffc15e"],
+    occupiedEdges: ["#a94f4f", "#317d8a", "#617d38", "#7462cb", "#9d671d"],
     valid: "#c7ef84",
     validEdge: "#29381a",
     invalid: "#ff9785",
@@ -179,7 +179,7 @@ export function drawBoard(
       );
       if (owner !== 0) {
         const color = state.boardColors[index] ?? 0;
-        const markers = ["", "●", "◆", "▲", "■"];
+        const markers = ["", "●", "◆", "▲", "■", "✚"];
         const marker = markers[color] ?? "●";
         context.fillStyle = theme === "dark" ? "#10131d" : "#ffffff";
         context.globalAlpha = 0.75;
