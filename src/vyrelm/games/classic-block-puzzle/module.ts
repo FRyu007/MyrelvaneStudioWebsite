@@ -30,6 +30,8 @@ import { getPieceBounds, getPieceTemplate } from "./pieces.ts";
 import { createRunSeed } from "./random.ts";
 import { boardCellFromPointer, boardOriginFromPointer, drawBoard } from "./renderer.ts";
 import { createGameView, renderGameView, type GameTheme, type GameView } from "./view.ts";
+import { availableTrayPiece, isEditableKeyboardTarget, trayShortcutSlot } from "./keyboard.ts";
+import { PuzzleMusicPlayer } from "./music.ts";
 
 interface PendingPointer {
   readonly pointerId: number;
@@ -43,6 +45,8 @@ type SoundEffect =
   | "place"
   | "invalid"
   | "clear"
+  | "objective-progress"
+  | "objective-complete"
   | "rotate"
   | "reverse"
   | "erase"
@@ -57,6 +61,8 @@ const SOUND_NOTES: Readonly<Record<SoundEffect, { frequency: number; duration: n
   place: { frequency: 480, duration: 0.075, wave: "triangle" },
   invalid: { frequency: 175, duration: 0.09, wave: "sine" },
   clear: { frequency: 720, duration: 0.12, wave: "sine" },
+  "objective-progress": { frequency: 610, duration: 0.1, wave: "triangle" },
+  "objective-complete": { frequency: 880, duration: 0.16, wave: "sine" },
   rotate: { frequency: 580, duration: 0.075, wave: "triangle" },
   reverse: { frequency: 390, duration: 0.075, wave: "triangle" },
   erase: { frequency: 265, duration: 0.12, wave: "sine" },
@@ -71,6 +77,7 @@ const SOUND_NOTES: Readonly<Record<SoundEffect, { frequency: number; duration: n
 let gameContext: GameContext | null = null;
 let gameState: GameState | null = null;
 let gameView: GameView | null = null;
+let musicPlayer: PuzzleMusicPlayer | null = null;
 let selectedId: number | null = null;
 let previewOrigin: BoardOrigin | null = null;
 let newBestThisRun = false;
@@ -83,12 +90,16 @@ let eraseMode = false;
 let highlightedPlacementId: number | null = null;
 let pendingEraseId: number | null = null;
 let audioFailureAnnounced = false;
+let musicFailureAnnounced = false;
 const activeOscillators = new Set<OscillatorNode>();
 
 function isTextEntry(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLElement && target.isContentEditable);
+  if (!(target instanceof Element)) return false;
+  return isEditableKeyboardTarget({
+    tagName: target.tagName,
+    isContentEditable: target instanceof HTMLElement && target.isContentEditable,
+    closest: (selector) => target.closest(selector),
+  });
 }
 
 function currentState(): GameState {
@@ -127,6 +138,7 @@ function placementFailureText(state: GameState, piece: PieceInstance, origin: Bo
 }
 
 function setSelection(instanceId: number): void {
+  if (disposed || !gameState || gameContext?.signal.aborted) return;
   const state = currentState();
   if (state.status !== "playing" && state.status !== "recovery") return;
   const piece = state.tray.find((candidate) => candidate.instanceId === instanceId && !candidate.consumed);
@@ -137,6 +149,26 @@ function setSelection(instanceId: number): void {
   render();
   gameContext?.canvas?.focus();
   announce(`Selected ${getPieceTemplate(piece.templateId).name}. Use an ability charge or choose a board position.`);
+}
+
+function startMusicFromGesture(event: Event, active = true): void {
+  const player = musicPlayer;
+  if (!player) return;
+  void player.startFromGesture(event, active).then((result) => {
+    if (!result || result.state === "ready" || disposed ||
+        !gameContext?.settings.value.musicEnabled || musicFailureAnnounced) return;
+    musicFailureAnnounced = true;
+    announce(`${result.issue.message} Background music is unavailable; gameplay continues normally.`);
+  }).catch(() => {
+    if (disposed || musicFailureAnnounced) return;
+    musicFailureAnnounced = true;
+    announce("Background music is unavailable; gameplay continues normally.");
+  });
+}
+
+function isGameMusicActive(state: GameState | null): boolean {
+  return state !== null && state.status !== "ready" &&
+    state.status !== "paused" && state.status !== "completed";
 }
 
 function cancelSelection(): void {
@@ -363,6 +395,10 @@ function attemptPlacement(origin: BoardOrigin, event: Event): void {
   const warningMessage = saveWarning ? ` ${saveWarning}` : "";
   if (clearedLineCount > 0) playEffects(event, "place", "clear");
   else playEffects(event, "place");
+  if (Object.values(result.clearedColors).some((count) => (count ?? 0) > 0)) {
+    playEffects(event, "objective-progress");
+  }
+  if (result.completedObjectiveColors.length > 0) playEffects(event, "objective-complete");
   if (result.trayCompleted) playEffects(event, "tray");
   if (result.levelCompleted) playEffects(event, "level");
   if (result.state.levelReward) playEffects(event, "reward");
@@ -382,6 +418,7 @@ function updatePreview(origin: BoardOrigin): void {
 }
 
 function onClick(event: Event): void {
+  if (disposed || !gameState || gameContext?.signal.aborted) return;
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
   const pieceButton = target.closest<HTMLButtonElement>("[data-piece-instance]");
@@ -404,6 +441,22 @@ function onClick(event: Event): void {
 
   const actionButton = target.closest<HTMLButtonElement>("[data-game-action]");
   const action = actionButton?.dataset.gameAction;
+  if (action === "start") {
+    startMusicFromGesture(event);
+    return;
+  }
+  if (action === "bgm-toggle") {
+    const context = gameContext;
+    if (!context) return;
+    const musicEnabled = !context.settings.value.musicEnabled;
+    const result = context.settings.update({ musicEnabled });
+    render();
+    announce(`Background music ${result.settings.musicEnabled ? "on" : "off"}.${result.warning ? ` ${result.warning.message}` : ""}`);
+    if (musicEnabled && isGameMusicActive(gameState)) {
+      startMusicFromGesture(event, gameState.status !== "paused");
+    }
+    return;
+  }
   if (action === "rotate") {
     rotateSelected(event);
     return;
@@ -472,10 +525,10 @@ function onClick(event: Event): void {
     return;
   }
   if (action === "resume") {
+    startMusicFromGesture(event);
     playEffects(event, "resume");
     return;
   }
-
   const canvas = gameContext?.canvas;
   if (target === canvas && canvas) {
     if (eraseMode) {
@@ -565,7 +618,19 @@ function onPointerCancel(event: PointerEvent): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
+  if (disposed || !gameState || gameContext?.signal.aborted) return;
   if (isTextEntry(event.target)) return;
+  const slot = trayShortcutSlot(event, false);
+  if (slot !== null) {
+    const state = gameState;
+    if ((state.status !== "playing" && state.status !== "recovery") ||
+        gameContext?.lifecycle.state !== "playing") return;
+    const piece = availableTrayPiece(state.tray, slot);
+    if (!piece) return;
+    event.preventDefault();
+    setSelection(piece.instanceId);
+    return;
+  }
   const canvas = gameContext?.canvas;
   if (event.key === "Escape") {
     if (gameView?.eraseDialog.open) {
@@ -623,10 +688,20 @@ function onKeyDown(event: KeyboardEvent): void {
   render();
 }
 
+function onInput(event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || target.dataset.gameSetting !== "music-volume") return;
+  const context = gameContext;
+  if (!context || disposed || context.signal.aborted) return;
+  const result = context.settings.update({ musicVolume: Number(target.value) });
+  if (result.warning) announce(result.warning.message);
+}
+
 function render(): void {
   if (disposed || !gameState || !gameView) return;
   const state = gameState;
   const view = gameView;
+  const settings = gameContext?.settings.value;
   renderGameView(
     view,
     state,
@@ -634,6 +709,8 @@ function render(): void {
     newBestThisRun,
     currentTheme,
     soundEnabled,
+    settings?.musicEnabled ?? true,
+    settings?.musicVolume ?? 0.7,
     eraseMode,
   );
   const canvas = gameContext?.canvas;
@@ -678,6 +755,8 @@ function clearSessionReferences(): void {
   gameContext = null;
   gameState = null;
   gameView = null;
+  musicPlayer?.dispose();
+  musicPlayer = null;
 }
 
 const classicBlockPuzzle: GameModule = {
@@ -697,6 +776,16 @@ const classicBlockPuzzle: GameModule = {
 
     gameContext = context;
     gameView = createGameView(context.container, canvas);
+    musicPlayer = new PuzzleMusicPlayer(
+      context.audio,
+      context.settings,
+      undefined,
+      () => {
+        if (disposed || musicFailureAnnounced) return;
+        musicFailureAnnounced = true;
+        announce("Background music is unavailable; gameplay continues normally.");
+      },
+    );
     selectedId = null;
     previewOrigin = null;
     newBestThisRun = false;
@@ -706,6 +795,7 @@ const classicBlockPuzzle: GameModule = {
     highlightedPlacementId = null;
     pendingEraseId = null;
     audioFailureAnnounced = false;
+    musicFailureAnnounced = false;
     activeOscillators.clear();
 
     const storage = context.storage.read("progress", BEST_SCORE_KEY, {
@@ -742,6 +832,7 @@ const classicBlockPuzzle: GameModule = {
     context.resources.listen(context.container, "keydown", (event) => {
       if (event instanceof KeyboardEvent) onKeyDown(event);
     });
+    context.resources.listen(context.container, "input", onInput);
 
     if (typeof ResizeObserver !== "undefined") {
       const observer = new ResizeObserver(() => {
@@ -779,6 +870,17 @@ const classicBlockPuzzle: GameModule = {
       render();
     });
     context.resources.defer(unsubscribeSettings);
+    const unsubscribeLifecycle = context.lifecycle.subscribe((state) => {
+      if (state === "completed") {
+        musicPlayer?.dispose();
+        musicPlayer = null;
+      }
+    });
+    context.resources.defer(unsubscribeLifecycle);
+    context.resources.defer(() => {
+      musicPlayer?.dispose();
+      musicPlayer = null;
+    });
     context.resources.defer(clearSessionReferences);
 
     render();
@@ -793,6 +895,7 @@ const classicBlockPuzzle: GameModule = {
 
   start(): void {
     gameState = startGame(currentState());
+    musicPlayer?.startIfAudioReady();
     selectedId = null;
     previewOrigin = null;
     render();
@@ -801,6 +904,7 @@ const classicBlockPuzzle: GameModule = {
 
   pause(): void {
     gameState = pauseGame(currentState());
+    musicPlayer?.pause();
     render();
     announce("Game paused. Your board and run progress are preserved.");
     currentView().resumeButton.focus();
@@ -808,6 +912,7 @@ const classicBlockPuzzle: GameModule = {
 
   resume(): void {
     gameState = resumeGame(currentState());
+    musicPlayer?.resume();
     render();
     announce("Game resumed.");
     currentView().canvas.focus();
@@ -817,6 +922,8 @@ const classicBlockPuzzle: GameModule = {
     const state = currentState();
     if (state.status === "completed") return;
     gameState = { ...state, status: "completed", pausedFrom: null };
+    musicPlayer?.dispose();
+    musicPlayer = null;
     selectedId = null;
     previewOrigin = null;
     render();

@@ -9,11 +9,17 @@ import {
   type CellOffset,
   type PieceTemplateId,
 } from "./pieces.ts";
+import { PIECE_COLORS, type PieceColor } from "./colors.ts";
 import {
+  COLOR_GENERATOR_VERSION,
   createRewardSeed,
+  createColorSeed,
+  createObjectiveSeed,
   GENERATOR_VERSION,
   nextRandomInteger,
+  OBJECTIVE_GENERATOR_VERSION,
   REWARD_GENERATOR_VERSION,
+  shuffleColorBag,
   shufflePieceBag,
 } from "./random.ts";
 
@@ -36,6 +42,7 @@ export interface BoardOrigin {
 export interface PieceInstance {
   readonly instanceId: number;
   readonly templateId: PieceTemplateId;
+  readonly color: PieceColor;
   readonly cells: readonly CellOffset[];
   readonly consumed: boolean;
 }
@@ -58,6 +65,20 @@ export interface LevelReward {
   readonly random: readonly AbilityType[];
 }
 
+export interface ColorObjective {
+  readonly color: PieceColor;
+  readonly target: number;
+  readonly cleared: number;
+}
+
+export interface ObjectiveDifficulty {
+  readonly countMin: number;
+  readonly countMax: number;
+  readonly targetMin: number;
+  readonly targetMax: number;
+  readonly totalTarget: number;
+}
+
 export interface CompletedLines {
   readonly rows: readonly number[];
   readonly columns: readonly number[];
@@ -65,6 +86,7 @@ export interface CompletedLines {
 
 export interface GameState {
   readonly board: Uint32Array;
+  readonly boardColors: Uint8Array;
   readonly tray: readonly PieceInstance[];
   readonly placedPieces: readonly PlacedPieceRecord[];
   readonly score: number;
@@ -74,13 +96,19 @@ export interface GameState {
   readonly randomState: number;
   readonly bag: readonly PieceTemplateId[];
   readonly bagIndex: number;
+  readonly colorRandomState: number;
+  readonly colorBag: readonly PieceColor[];
+  readonly colorBagIndex: number;
+  readonly colorGeneratorVersion: typeof COLOR_GENERATOR_VERSION;
+  readonly objectiveRandomState: number;
+  readonly objectiveGeneratorVersion: typeof OBJECTIVE_GENERATOR_VERSION;
+  readonly objectives: readonly ColorObjective[];
   readonly nextInstanceId: number;
   readonly nextPlacementId: number;
   readonly rewardRandomState: number;
   readonly rewardGeneratorVersion: typeof REWARD_GENERATOR_VERSION;
   readonly abilityCharges: AbilityInventory;
   readonly level: number;
-  readonly completedTraysThisLevel: number;
   readonly levelReward: LevelReward | null;
   readonly status: GameStatus;
   readonly pausedFrom: ActiveGameStatus | null;
@@ -105,6 +133,9 @@ export type PlacementResult =
       readonly becameBest: boolean;
       readonly trayRefilled: boolean;
       readonly trayCompleted: boolean;
+      readonly clearedColors: Readonly<Partial<Record<PieceColor, number>>>;
+      readonly objectives: readonly ColorObjective[];
+      readonly completedObjectiveColors: readonly PieceColor[];
       readonly levelCompleted: boolean;
       readonly gameOver: boolean;
     };
@@ -133,12 +164,106 @@ export interface EraseCandidate {
   readonly survivingCellCount: number;
 }
 
+const COLOR_INDEX: Readonly<Record<PieceColor, number>> = {
+  red: 1,
+  blue: 2,
+  green: 3,
+  purple: 4,
+  orange: 5,
+};
+
+const COLOR_FROM_INDEX: readonly (PieceColor | null)[] = [null, "red", "blue", "green", "purple", "orange"];
+
+function colorIndex(color: PieceColor): number {
+  return COLOR_INDEX[color];
+}
+
+export function getObjectiveDifficulty(level: number): ObjectiveDifficulty {
+  if (!Number.isSafeInteger(level) || level < 1) {
+    throw new RangeError("Level must be a positive safe integer.");
+  }
+  const totalTarget = level * 3 + 12;
+  if (!Number.isSafeInteger(totalTarget)) {
+    throw new RangeError("Level objective total exceeds the supported safe integer range.");
+  }
+  const targetMin = Math.max(1, Math.floor(totalTarget / 10));
+  return {
+    countMin: 3,
+    countMax: 5,
+    targetMin,
+    targetMax: Math.ceil(totalTarget * 0.7),
+    totalTarget,
+  };
+}
+
+export function generateLevelObjectives(
+  level: number,
+  initialRandomState: number,
+): { readonly objectives: readonly ColorObjective[]; readonly randomState: number } {
+  const difficulty = getObjectiveDifficulty(level);
+  let randomState = initialRandomState >>> 0;
+  const countRoll = nextRandomInteger(randomState, difficulty.countMax - difficulty.countMin);
+  randomState = countRoll.state;
+  const count = difficulty.countMin + countRoll.value;
+  const colorBag = [...PIECE_COLORS.map((color) => color.id)];
+  for (let index = colorBag.length - 1; index > 0; index -= 1) {
+    const choice = nextRandomInteger(randomState, index);
+    randomState = choice.state;
+    [colorBag[index], colorBag[choice.value]] = [colorBag[choice.value]!, colorBag[index]!];
+  }
+
+  const selectedColors: PieceColor[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const color = colorBag[index];
+    if (!color) throw new Error("Objective color selection returned an invalid color.");
+    selectedColors.push(color);
+  }
+
+  const weights: number[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const weightRoll = nextRandomInteger(randomState, 100);
+    randomState = weightRoll.state;
+    weights.push(50 + weightRoll.value);
+  }
+
+  const distributable = difficulty.totalTarget - count * difficulty.targetMin;
+  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+  const shares = weights.map((weight) => distributable * weight / weightTotal);
+  const allocations = shares.map(Math.floor);
+  let remainder = distributable - allocations.reduce((sum, allocation) => sum + allocation, 0);
+  const shareOrder = shares
+    .map((share, index) => ({ index, fraction: share - Math.floor(share) }))
+    .sort((left, right) => right.fraction - left.fraction);
+  for (let index = 0; remainder > 0; index += 1) {
+    const share = shareOrder[index % shareOrder.length];
+    if (!share) break;
+    allocations[share.index] = (allocations[share.index] ?? 0) + 1;
+    remainder -= 1;
+  }
+  const objectives = selectedColors.map((color, index) => ({
+    color,
+    target: difficulty.targetMin + (allocations[index] ?? 0),
+    cleared: 0,
+  }));
+  return { objectives, randomState };
+}
+
 export function createEmptyBoard(): Uint32Array {
   return new Uint32Array(BOARD_CELL_COUNT);
 }
 
+export function createEmptyBoardColors(): Uint8Array {
+  return new Uint8Array(BOARD_CELL_COUNT);
+}
+
 export function isBoard(value: unknown): value is Uint32Array {
   return value instanceof Uint32Array && value.length === BOARD_CELL_COUNT;
+}
+
+export function isBoardColors(value: unknown): value is Uint8Array {
+  return value instanceof Uint8Array &&
+    value.length === BOARD_CELL_COUNT &&
+    value.every((color) => color <= PIECE_COLORS.length);
 }
 
 export function isBestScore(value: unknown): value is number {
@@ -247,6 +372,40 @@ export function clearCompletedLines(
   return { board: nextBoard, clearedCellCount };
 }
 
+function getClearedCellIndexes(lines: CompletedLines): readonly number[] {
+  const rows = new Set(lines.rows);
+  const columns = new Set(lines.columns);
+  const indexes: number[] = [];
+  for (let row = 0; row < BOARD_SIZE; row += 1) {
+    for (let column = 0; column < BOARD_SIZE; column += 1) {
+      if (rows.has(row) || columns.has(column)) indexes.push(row * BOARD_SIZE + column);
+    }
+  }
+  return indexes;
+}
+
+function countClearedColors(
+  boardColors: Uint8Array,
+  indexes: readonly number[],
+): Readonly<Partial<Record<PieceColor, number>>> {
+  const counts: Partial<Record<PieceColor, number>> = {};
+  for (const index of indexes) {
+    const color = COLOR_FROM_INDEX[boardColors[index] ?? 0];
+    if (color) counts[color] = (counts[color] ?? 0) + 1;
+  }
+  return counts;
+}
+
+function updateObjectiveProgress(
+  objectives: readonly ColorObjective[],
+  clearedColors: Readonly<Partial<Record<PieceColor, number>>>,
+): readonly ColorObjective[] {
+  return objectives.map((objective) => ({
+    ...objective,
+    cleared: Math.min(objective.target, objective.cleared + (clearedColors[objective.color] ?? 0)),
+  }));
+}
+
 export function calculatePlacementScore(placedCellCount: number, lineCount: number): number {
   if (!Number.isInteger(placedCellCount) || placedCellCount < 1 ||
       !Number.isInteger(lineCount) || lineCount < 0 || lineCount > BOARD_SIZE * 2) {
@@ -254,13 +413,6 @@ export function calculatePlacementScore(placedCellCount: number, lineCount: numb
   }
   const score = placedCellCount + 10 * lineCount + 5 * lineCount * (lineCount - 1);
   return Math.min(score, Number.MAX_SAFE_INTEGER);
-}
-
-export function traysRequired(level: number): number {
-  if (!Number.isSafeInteger(level) || level < 1) {
-    throw new RangeError("Level must be a positive safe integer.");
-  }
-  return Math.min(6, 2 + Math.floor((level - 1) / 10));
 }
 
 export function hasAnyLegalPlacement(
@@ -323,12 +475,21 @@ function evaluateActiveStatus(state: GameState): GameStatus {
 }
 
 function drawPieces(
-  state: Pick<GameState, "bag" | "bagIndex" | "randomState" | "nextInstanceId">,
-): Pick<GameState, "tray" | "bag" | "bagIndex" | "randomState" | "nextInstanceId"> {
+  state: Pick<GameState,
+    "bag" | "bagIndex" | "randomState" | "nextInstanceId" |
+    "colorBag" | "colorBagIndex" | "colorRandomState"
+  >,
+): Pick<GameState,
+  "tray" | "bag" | "bagIndex" | "randomState" | "nextInstanceId" |
+  "colorBag" | "colorBagIndex" | "colorRandomState"
+> {
   let bag = state.bag;
   let bagIndex = state.bagIndex;
   let randomState = state.randomState;
   let nextInstanceId = state.nextInstanceId;
+  let colorBag = state.colorBag;
+  let colorBagIndex = state.colorBagIndex;
+  let colorRandomState = state.colorRandomState;
   const tray: PieceInstance[] = [];
 
   for (let slot = 0; slot < 3; slot += 1) {
@@ -338,20 +499,39 @@ function drawPieces(
       randomState = shuffled.state;
       bagIndex = 0;
     }
+    if (colorBagIndex >= colorBag.length) {
+      const shuffledColors = shuffleColorBag(colorRandomState);
+      colorBag = shuffledColors.bag;
+      colorRandomState = shuffledColors.state;
+      colorBagIndex = 0;
+    }
 
     const templateId = bag[bagIndex];
+    const color = colorBag[colorBagIndex];
     if (!templateId) throw new Error("Piece bag did not contain a template at its draw index.");
+    if (!color) throw new Error("Color bag did not contain a color at its draw index.");
     tray.push({
       instanceId: nextInstanceId,
       templateId,
+      color,
       cells: normalizePieceCells(getPieceTemplate(templateId).cells),
       consumed: false,
     });
     nextInstanceId += 1;
     bagIndex += 1;
+    colorBagIndex += 1;
   }
 
-  return { tray, bag, bagIndex, randomState, nextInstanceId };
+  return {
+    tray,
+    bag,
+    bagIndex,
+    randomState,
+    nextInstanceId,
+    colorBag,
+    colorBagIndex,
+    colorRandomState,
+  };
 }
 
 export function createGameState(seed: number, bestScore = 0): GameState {
@@ -361,15 +541,26 @@ export function createGameState(seed: number, bestScore = 0): GameState {
   if (!isBestScore(bestScore)) throw new RangeError("Best score must be a non-negative safe integer.");
 
   const shuffled = shufflePieceBag(seed >>> 0);
-  const initial: Pick<GameState, "bag" | "bagIndex" | "randomState" | "nextInstanceId"> = {
+  const colorSeed = createColorSeed(seed);
+  const shuffledColors = shuffleColorBag(colorSeed);
+  const objectiveSeed = createObjectiveSeed(seed);
+  const initial: Pick<GameState,
+    "bag" | "bagIndex" | "randomState" | "nextInstanceId" |
+    "colorBag" | "colorBagIndex" | "colorRandomState"
+  > = {
     bag: shuffled.bag,
     bagIndex: 0,
     randomState: shuffled.state,
     nextInstanceId: 0,
+    colorBag: shuffledColors.bag,
+    colorBagIndex: 0,
+    colorRandomState: shuffledColors.state,
   };
   const dealt = drawPieces(initial);
+  const objectives = generateLevelObjectives(1, objectiveSeed);
   return {
     board: createEmptyBoard(),
+    boardColors: createEmptyBoardColors(),
     tray: dealt.tray,
     placedPieces: [],
     score: 0,
@@ -379,13 +570,19 @@ export function createGameState(seed: number, bestScore = 0): GameState {
     randomState: dealt.randomState,
     bag: dealt.bag,
     bagIndex: dealt.bagIndex,
+    colorRandomState: dealt.colorRandomState,
+    colorBag: dealt.colorBag,
+    colorBagIndex: dealt.colorBagIndex,
+    colorGeneratorVersion: COLOR_GENERATOR_VERSION,
+    objectiveRandomState: objectives.randomState,
+    objectiveGeneratorVersion: OBJECTIVE_GENERATOR_VERSION,
+    objectives: objectives.objectives,
     nextInstanceId: dealt.nextInstanceId,
     nextPlacementId: 1,
     rewardRandomState: createRewardSeed(seed),
     rewardGeneratorVersion: REWARD_GENERATOR_VERSION,
     abilityCharges: { rotate: 0, reverse: 0, erase: 0 },
     level: 1,
-    completedTraysThisLevel: 0,
     levelReward: null,
     status: "ready",
     pausedFrom: null,
@@ -457,11 +654,15 @@ function awardLevelReward(
 export function continueAfterLevel(state: GameState): GameState {
   if (state.status !== "level-complete") return state;
   if (!Number.isSafeInteger(state.level + 1)) throw new RangeError("Level exceeded the safe integer range.");
-  const dealt = drawPieces(state);
+  const hasUnusedPiece = state.tray.some((piece) => !piece.consumed);
+  const dealt = hasUnusedPiece ? {} : drawPieces(state);
+  const nextObjectives = generateLevelObjectives(state.level + 1, state.objectiveRandomState);
   const nextState: GameState = {
     ...state,
     ...dealt,
     level: state.level + 1,
+    objectives: nextObjectives.objectives,
+    objectiveRandomState: nextObjectives.randomState,
     levelReward: null,
     pausedFrom: null,
   };
@@ -499,8 +700,24 @@ export function placePiece(
     placedBoard[(origin.y + cell.y) * BOARD_SIZE + origin.x + cell.x] = placementId;
   }
 
+  const placedBoardColors = new Uint8Array(state.boardColors);
+  for (const cell of piece.cells) {
+    placedBoardColors[(origin.y + cell.y) * BOARD_SIZE + origin.x + cell.x] = colorIndex(piece.color);
+  }
   const lines = findCompletedLines(placedBoard);
+  const clearIndexes = getClearedCellIndexes(lines).filter((index) => placedBoard[index] !== 0);
+  const clearedColors = countClearedColors(placedBoardColors, clearIndexes);
+  const objectives = updateObjectiveProgress(state.objectives, clearedColors);
+  const completedObjectiveColors = objectives.flatMap((objective, index) => {
+    const previous = state.objectives[index];
+    return previous && previous.cleared < previous.target && objective.cleared >= objective.target
+      ? [objective.color]
+      : [];
+  });
   const cleared = clearCompletedLines(placedBoard, lines);
+  const clearedBoardColors = new Uint8Array(placedBoardColors);
+  for (const index of clearIndexes) clearedBoardColors[index] = 0;
+  const levelCompleted = objectives.every((objective) => objective.cleared >= objective.target);
   const lineCount = lines.rows.length + lines.columns.length;
   const placementScore = calculatePlacementScore(piece.cells.length, lineCount);
   const score = Math.min(state.score + placementScore, Number.MAX_SAFE_INTEGER);
@@ -521,6 +738,7 @@ export function placePiece(
   let nextState: GameState = {
     ...state,
     board: cleared.board,
+    boardColors: clearedBoardColors,
     tray: consumedTray,
     placedPieces,
     nextPlacementId: placementId + 1,
@@ -528,33 +746,24 @@ export function placePiece(
     bestScore,
     hasProgress: true,
     levelReward: null,
+    objectives,
   };
   let trayRefilled = false;
-  let levelCompleted = false;
 
-  if (trayCompleted) {
-    const completedTraysThisLevel = state.completedTraysThisLevel + 1;
-    if (completedTraysThisLevel >= traysRequired(state.level)) {
-      const reward = awardLevelReward(nextState, state.level);
-      nextState = {
-        ...nextState,
-        abilityCharges: reward.abilityCharges,
-        rewardRandomState: reward.rewardRandomState,
-        completedTraysThisLevel: 0,
-        levelReward: reward.reward,
-        status: "level-complete",
-      };
-      levelCompleted = true;
-    } else {
-      const dealt = drawPieces(nextState);
-      nextState = {
-        ...nextState,
-        ...dealt,
-        completedTraysThisLevel,
-      };
-      trayRefilled = true;
-      nextState = { ...nextState, status: evaluateActiveStatus(nextState) };
-    }
+  if (levelCompleted) {
+    const reward = awardLevelReward(nextState, state.level);
+    nextState = {
+      ...nextState,
+      abilityCharges: reward.abilityCharges,
+      rewardRandomState: reward.rewardRandomState,
+      levelReward: reward.reward,
+      status: "level-complete",
+    };
+  } else if (trayCompleted) {
+    const dealt = drawPieces(nextState);
+    nextState = { ...nextState, ...dealt };
+    trayRefilled = true;
+    nextState = { ...nextState, status: evaluateActiveStatus(nextState) };
   } else {
     nextState = { ...nextState, status: evaluateActiveStatus(nextState) };
   }
@@ -568,6 +777,9 @@ export function placePiece(
     becameBest: bestScore > state.bestScore,
     trayRefilled,
     trayCompleted,
+    clearedColors,
+    objectives,
+    completedObjectiveColors,
     levelCompleted,
     gameOver: nextState.status === "completed",
   };
@@ -631,10 +843,12 @@ export function erasePiece(state: GameState, placementId: number): AbilityResult
   if (!candidate) return { accepted: false, reason: "piece-not-found", state };
 
   const board = new Uint32Array(state.board);
+  const boardColors = new Uint8Array(state.boardColors);
   let changedCellCount = 0;
   for (let index = 0; index < board.length; index += 1) {
     if (board[index] === placementId) {
       board[index] = 0;
+      boardColors[index] = 0;
       changedCellCount += 1;
     }
   }
@@ -643,6 +857,7 @@ export function erasePiece(state: GameState, placementId: number): AbilityResult
   const updated: GameState = {
     ...state,
     board,
+    boardColors,
     placedPieces: state.placedPieces.filter((piece) => piece.placementId !== placementId),
     abilityCharges: useCharge(state.abilityCharges, "erase"),
   };

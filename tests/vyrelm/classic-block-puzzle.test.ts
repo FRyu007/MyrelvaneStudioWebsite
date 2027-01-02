@@ -11,13 +11,17 @@ import {
   clearCompletedLines,
   continueAfterLevel,
   createEmptyBoard,
+  createEmptyBoardColors,
   createGameState,
   erasePiece,
   findCompletedLines,
+  generateLevelObjectives,
+  getObjectiveDifficulty,
   getEraseCandidates,
   hasAnyLegalPlacement,
   hasUsableRecoveryAbility,
   isAbilityInventory,
+  isBoardColors,
   isBestScore,
   isGameOver,
   isThemePreference,
@@ -27,10 +31,21 @@ import {
   reversePiece,
   rotatePiece,
   startGame,
-  traysRequired,
   type GameState,
   type PieceInstance,
 } from "../../src/vyrelm/games/classic-block-puzzle/engine.ts";
+import { PIECE_COLORS, type PieceColor } from "../../src/vyrelm/games/classic-block-puzzle/colors.ts";
+import {
+  availableTrayPiece,
+  isEditableKeyboardTarget,
+  trayShortcutSlot,
+} from "../../src/vyrelm/games/classic-block-puzzle/keyboard.ts";
+import {
+  calculateBoardSize,
+  calculateLandscapeBoardSize,
+  calculatePortraitBoardSize,
+  hasNoViewportOverflow,
+} from "../../src/vyrelm/games/classic-block-puzzle/layout.ts";
 import {
   getPieceBounds,
   getPieceTemplate,
@@ -45,9 +60,14 @@ import {
 } from "../../src/vyrelm/games/classic-block-puzzle/pieces.ts";
 import {
   createRewardSeed,
+  createColorSeed,
+  createObjectiveSeed,
+  COLOR_GENERATOR_VERSION,
   GENERATOR_VERSION,
   nextMulberry32,
   nextRandomInteger,
+  OBJECTIVE_GENERATOR_VERSION,
+  shuffleColorBag,
   shufflePieceBag,
 } from "../../src/vyrelm/games/classic-block-puzzle/random.ts";
 import {
@@ -76,9 +96,11 @@ function stateWithTray(
   templates: readonly [PieceTemplateId, PieceTemplateId, PieceTemplateId],
   options: {
     board?: Uint32Array;
+    boardColors?: Uint8Array;
     charges?: GameState["abilityCharges"];
     level?: number;
-    completedTrays?: number;
+    objectives?: GameState["objectives"];
+    pieceColors?: readonly [PieceColor, PieceColor, PieceColor];
     score?: number;
     rewardRandomState?: number;
     placedPieces?: GameState["placedPieces"];
@@ -89,16 +111,27 @@ function stateWithTray(
     ...piece,
     templateId: templates[index]!,
     cells: normalizePieceCells(getPieceTemplate(templates[index]!).cells),
+    color: options.pieceColors?.[index] ?? piece.color,
     consumed: false,
   }));
+  const board = options.board ? new Uint32Array(options.board) : createEmptyBoard();
+  const boardColors = options.boardColors
+    ? new Uint8Array(options.boardColors)
+    : createEmptyBoardColors();
+  if (!options.boardColors) {
+    board.forEach((owner, index) => {
+      if (owner !== 0) boardColors[index] = 1;
+    });
+  }
   return {
     ...initial,
-    board: options.board ? new Uint32Array(options.board) : createEmptyBoard(),
+    board,
+    boardColors,
     tray,
     placedPieces: options.placedPieces ?? [],
     abilityCharges: options.charges ?? { rotate: 0, reverse: 0, erase: 0 },
     level: options.level ?? 1,
-    completedTraysThisLevel: options.completedTrays ?? 0,
+    objectives: options.objectives ?? [{ color: "purple", target: 64, cleared: 0 }],
     score: options.score ?? 0,
     rewardRandomState: options.rewardRandomState ?? initial.rewardRandomState,
     status: "playing",
@@ -296,9 +329,100 @@ test("piece shuffle bag is deterministic and contains all 14 templates once per 
   assert.throws(() => createGameState(0x1_0000_0000), RangeError);
 });
 
+test("piece colors use an independent seeded stream with balanced color bags", () => {
+  const seed = 0xabcdef;
+  const first = createGameState(seed);
+  const second = createGameState(seed);
+  assert.deepEqual(first.tray.map((piece) => [piece.templateId, piece.color]),
+    second.tray.map((piece) => [piece.templateId, piece.color]));
+  assert.deepEqual(first.bag, shufflePieceBag(seed).bag);
+  assert.equal(first.colorGeneratorVersion, COLOR_GENERATOR_VERSION);
+  assert.equal(first.objectiveGeneratorVersion, OBJECTIVE_GENERATOR_VERSION);
+  assert.notEqual(createColorSeed(seed), createObjectiveSeed(seed));
+  assert.deepEqual(first.tray.map((piece) => piece.color),
+    createGameState(seed).tray.map((piece) => piece.color));
+
+  let randomState = createColorSeed(seed);
+  const counts = new Map<PieceColor, number>(PIECE_COLORS.map((color) => [color.id, 0]));
+  for (let cycle = 0; cycle < 250; cycle += 1) {
+    const shuffled = shuffleColorBag(randomState);
+    randomState = shuffled.state;
+    assert.equal(new Set(shuffled.bag).size, PIECE_COLORS.length);
+    for (const color of shuffled.bag) counts.set(color, (counts.get(color) ?? 0) + 1);
+  }
+  assert.ok([...counts.values()].every((count) => count === 250));
+  const sequence: PieceColor[] = [];
+  randomState = createColorSeed(seed);
+  for (let cycle = 0; cycle < 100; cycle += 1) {
+    const shuffled = shuffleColorBag(randomState);
+    randomState = shuffled.state;
+    sequence.push(...shuffled.bag);
+  }
+  let longestStreak = 1;
+  let currentStreak = 1;
+  for (let index = 1; index < sequence.length; index += 1) {
+    currentStreak = sequence[index] === sequence[index - 1] ? currentStreak + 1 : 1;
+    longestStreak = Math.max(longestStreak, currentStreak);
+  }
+  assert.ok(longestStreak <= 2);
+
+  const generatedColors = new Set<PieceColor>();
+  let game = createGameState(seed);
+  for (let tray = 0; tray < 100; tray += 1) {
+    for (const piece of game.tray) generatedColors.add(piece.color);
+    game = createGameState((game.seed + 1) >>> 0);
+  }
+  assert.deepEqual(generatedColors, new Set(PIECE_COLORS.map((color) => color.id)));
+});
+
+test("A/S/D select tray slots without repeating, modifiers, or editable targets", () => {
+  const keyEvent = (key: string, overrides: Partial<{
+    repeat: boolean;
+    altKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+  }> = {}) => ({
+    key,
+    repeat: overrides.repeat ?? false,
+    altKey: overrides.altKey ?? false,
+    ctrlKey: overrides.ctrlKey ?? false,
+    metaKey: overrides.metaKey ?? false,
+  });
+  assert.equal(trayShortcutSlot(keyEvent("a"), false), 0);
+  assert.equal(trayShortcutSlot(keyEvent("S"), false), 1);
+  assert.equal(trayShortcutSlot(keyEvent("d"), false), 2);
+  assert.equal(trayShortcutSlot(keyEvent("x"), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a", { repeat: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("s", { ctrlKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("d", { altKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a", { metaKey: true }), false), null);
+  assert.equal(trayShortcutSlot(keyEvent("a"), true), null);
+
+  for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.equal(isEditableKeyboardTarget({ tagName }), true);
+  }
+  assert.equal(isEditableKeyboardTarget({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(isEditableKeyboardTarget({
+    tagName: "SPAN",
+    closest: (selector) => selector.includes("contenteditable") ? {} : null,
+  }), true);
+  assert.equal(isEditableKeyboardTarget({ tagName: "BUTTON" }), false);
+
+  const tray = [{ consumed: false }, { consumed: true }];
+  assert.equal(availableTrayPiece(tray, 0), tray[0]);
+  assert.equal(availableTrayPiece(tray, 1), null);
+  assert.equal(availableTrayPiece(tray, 2), null);
+});
+
 test("trays remain stable until every piece is placed", () => {
   let state = replaceTray(startGame(createGameState(9876)), ["dot", "dot", "dot"]);
-  const firstIds = state.tray.map((piece) => piece.instanceId);
+  const originalTray = state.tray.map((piece) => ({
+    instanceId: piece.instanceId,
+    templateId: piece.templateId,
+    color: piece.color,
+  }));
+  const originalShapeState = state.randomState;
+  const originalColorState = state.colorRandomState;
 
   for (let slot = 0; slot < 3; slot += 1) {
     const piece = state.tray.find((entry) => !entry.consumed);
@@ -311,11 +435,17 @@ test("trays remain stable until every piece is placed", () => {
     if (slot < 2) {
       assert.equal(result.trayCompleted, false);
       assert.equal(result.trayRefilled, false);
-      assert.deepEqual(state.tray.map((entry) => entry.instanceId), firstIds);
+      assert.deepEqual(state.tray.map((entry) => ({
+        instanceId: entry.instanceId,
+        templateId: entry.templateId,
+        color: entry.color,
+      })), originalTray);
+      assert.equal(state.randomState, originalShapeState);
+      assert.equal(state.colorRandomState, originalColorState);
     } else {
       assert.equal(result.trayCompleted, true);
       assert.equal(result.trayRefilled, true);
-      assert.ok(state.tray.every((entry) => !firstIds.includes(entry.instanceId)));
+      assert.ok(state.tray.every((entry) => !originalTray.some((old) => old.instanceId === entry.instanceId)));
     }
   }
 });
@@ -371,6 +501,7 @@ test("Erase removes all surviving cells of one instance without refunds", () => 
   board[5] = 8;
   const state = stateWithTray(["dot", "dot", "dot"], {
     board,
+    objectives: [{ color: "red", target: 2, cleared: 1 }],
     score: 125,
     charges: { rotate: 0, reverse: 0, erase: 1 },
     placedPieces: [
@@ -384,11 +515,13 @@ test("Erase removes all surviving cells of one instance without refunds", () => 
   if (!result.accepted) return;
   assert.equal(result.changedCellCount, 1);
   assert.equal(result.state.board[0], 0);
+  assert.equal(result.state.boardColors[0], 0);
   assert.equal(result.state.board[5], 8);
   assert.equal(result.state.score, 125);
   assert.strictEqual(result.state.tray, originalTray);
   assert.equal(result.state.abilityCharges.erase, 0);
   assert.deepEqual(getEraseCandidates(result.state).map((piece) => piece.placementId), [8]);
+  assert.deepEqual(result.state.objectives, state.objectives);
 });
 
 test("partially line-cleared piece instances retain ownership and remain erasable", () => {
@@ -419,42 +552,197 @@ test("partially line-cleared piece instances retain ownership and remain erasabl
   assert.strictEqual(erased.state.tray, trayAfterPlacement);
 });
 
-test("level tray requirements follow the canonical progression formula", () => {
-  assert.deepEqual([1, 10, 11, 20, 21, 30, 31, 40, 41, 90].map(traysRequired), [
-    2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+function stateReadyToCompleteObjectives(
+  level: number,
+  objectives: GameState["objectives"],
+  options: Parameters<typeof stateWithTray>[1] = {},
+): GameState {
+  const board = createEmptyBoard();
+  const boardColors = createEmptyBoardColors();
+  for (let x = 1; x < BOARD_SIZE; x += 1) {
+    board[x] = 77;
+    boardColors[x] = 1;
+  }
+  const initial = stateWithTray(["dot", "dot", "dot"], {
+    ...options,
+    board,
+    boardColors,
+    level,
+    objectives,
+    pieceColors: ["red", "blue", "green"],
+  });
+  return startGame(initial);
+}
+
+test("objective difficulty is bounded and deterministic through all progression bands", () => {
+  const seed = createObjectiveSeed(4321);
+  const counts = new Set<number>();
+  const colors = new Set<PieceColor>();
+  let randomState = seed;
+  let previousTotal = 0;
+  for (let level = 1; level <= 300; level += 1) {
+    const first = generateLevelObjectives(level, randomState);
+    assert.deepEqual(first, generateLevelObjectives(level, randomState));
+    randomState = first.randomState;
+    const difficulty = getObjectiveDifficulty(level);
+    assert.ok(first.objectives.length >= difficulty.countMin);
+    assert.ok(first.objectives.length <= difficulty.countMax);
+    counts.add(first.objectives.length);
+    for (const objective of first.objectives) colors.add(objective.color);
+    assert.ok(first.objectives.every((objective) =>
+      objective.target >= difficulty.targetMin && objective.target <= difficulty.targetMax));
+    const total = first.objectives.reduce((sum, objective) => sum + objective.target, 0);
+    assert.equal(total, difficulty.totalTarget);
+    assert.ok(total >= previousTotal);
+    previousTotal = total;
+    assert.equal(new Set(first.objectives.map((objective) => objective.color)).size, first.objectives.length);
+  }
+  assert.deepEqual(counts, new Set([3, 4, 5]));
+  assert.deepEqual(colors, new Set(PIECE_COLORS.map((color) => color.id)));
+  assert.equal(getObjectiveDifficulty(46).totalTarget, 150);
+  assert.equal(getObjectiveDifficulty(1).totalTarget, 15);
+  assert.throws(() => getObjectiveDifficulty(0), RangeError);
+});
+
+test("the fifth palette color is valid on the board and counts toward its objective", () => {
+  const colors = createEmptyBoardColors();
+  colors[0] = 5;
+  assert.equal(isBoardColors(colors), true);
+  colors[0] = 6;
+  assert.equal(isBoardColors(colors), false);
+
+  const board = createEmptyBoard();
+  const boardColors = createEmptyBoardColors();
+  for (let x = 1; x < BOARD_SIZE; x += 1) {
+    board[x] = 11;
+    boardColors[x] = 5;
+  }
+  const state = stateWithTray(["dot", "dot", "dot"], {
+    board,
+    boardColors,
+    objectives: [{ color: "orange", target: 8, cleared: 0 }],
+    pieceColors: ["orange", "blue", "green"],
+  });
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.clearedColors.orange, 8);
+  assert.deepEqual(result.objectives, [{ color: "orange", target: 8, cleared: 8 }]);
+});
+
+test("objective completion counts unique colored cells from a simultaneous row and column clear", () => {
+  const board = createEmptyBoard();
+  const boardColors = createEmptyBoardColors();
+  for (let x = 1; x < BOARD_SIZE; x += 1) {
+    board[x] = 11;
+    boardColors[x] = 1;
+  }
+  for (let y = 1; y < BOARD_SIZE; y += 1) {
+    board[y * BOARD_SIZE] = 12;
+    boardColors[y * BOARD_SIZE] = 2;
+  }
+  const objectives = [
+    { color: "red", target: 5, cleared: 0 },
+    { color: "blue", target: 5, cleared: 0 },
+    { color: "green", target: 1, cleared: 0 },
+  ] as const;
+  const state = stateWithTray(["dot", "dot", "dot"], {
+    board,
+    boardColors,
+    objectives,
+    pieceColors: ["green", "purple", "red"],
+  });
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
+
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.deepEqual(result.lines, { rows: [0], columns: [0] });
+  assert.equal(result.clearedCellCount, 15);
+  assert.deepEqual(result.clearedColors, { red: 7, blue: 7, green: 1 });
+  assert.deepEqual(result.objectives, [
+    { color: "red", target: 5, cleared: 5 },
+    { color: "blue", target: 5, cleared: 5 },
+    { color: "green", target: 1, cleared: 1 },
   ]);
-  assert.throws(() => traysRequired(0), RangeError);
+  assert.equal(result.levelCompleted, true);
+  assert.deepEqual(result.completedObjectiveColors, ["red", "blue", "green"]);
+  assert.equal(result.state.board.filter((owner) => owner !== 0).length, 0);
+  assert.equal(result.state.boardColors.filter((color) => color !== 0).length, 0);
 });
 
-test("a level completes only after two full trays and preserves its board and score", () => {
-  let state = startGame(createGameState(4321));
-  state = placeAllDots(state);
-  assert.equal(state.completedTraysThisLevel, 1);
-  assert.equal(state.status, "playing");
-  assert.equal(state.score, 3);
+test("objectives require every color target and cap excess progress without carryover", () => {
+  const objectives = [
+    { color: "red", target: 1, cleared: 0 },
+    { color: "blue", target: 2, cleared: 0 },
+  ] as const;
+  const state = stateReadyToCompleteObjectives(1, objectives, {
+    pieceColors: ["red", "blue", "green"],
+  });
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
 
-  state = placeAllDots(state);
-  assert.equal(state.status, "level-complete");
-  assert.equal(state.level, 1);
-  assert.equal(state.completedTraysThisLevel, 0);
-  assert.equal(state.score, 6);
-  assert.equal(state.board.filter((owner) => owner !== 0).length, 6);
-  assert.equal(state.levelReward, null);
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.levelCompleted, false);
+  assert.equal(result.state.status, "playing");
+  assert.deepEqual(result.objectives, [
+    { color: "red", target: 1, cleared: 1 },
+    { color: "blue", target: 2, cleared: 0 },
+  ]);
+  assert.deepEqual(result.completedObjectiveColors, ["red"]);
 
-  const next = continueAfterLevel(state);
+  const capState = stateReadyToCompleteObjectives(1, [{ color: "red", target: 1, cleared: 0 }], {
+    pieceColors: ["red", "blue", "green"],
+  });
+  const excess = placePiece(capState, capState.tray[0]!.instanceId, { x: 0, y: 0 });
+  assert.equal(excess.accepted, true);
+  if (!excess.accepted) return;
+  assert.equal(excess.clearedColors.red, 8);
+  assert.deepEqual(excess.objectives, [{ color: "red", target: 1, cleared: 1 }]);
+  const next = continueAfterLevel({
+    ...excess.state,
+    status: "level-complete",
+    objectives: [{ color: "red", target: 1, cleared: 1 }],
+  });
   assert.equal(next.level, 2);
-  assert.equal(next.score, state.score);
-  assert.deepEqual(next.board, state.board);
-  assert.equal(next.completedTraysThisLevel, 0);
-  assert.notDeepEqual(next.tray.map((piece) => piece.instanceId), state.tray.map((piece) => piece.instanceId));
+  assert.ok(next.objectives.every((objective) => objective.cleared === 0));
 });
 
-test("level 10 awards one charge of each ability exactly once", () => {
-  const start = replaceTray(stateWithTray(["dot", "dot", "dot"], {
-    level: 10,
-    completedTrays: 1,
-  }), ["dot", "dot", "dot"]);
-  const completed = placeAllDots(start);
+test("level completion preserves board, score, remaining tray, RNG streams, and charges", () => {
+  const state = stateReadyToCompleteObjectives(1, [{ color: "red", target: 7, cleared: 0 }], {
+    score: 42,
+    charges: { rotate: 2, reverse: 3, erase: 4 },
+  });
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
+
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  assert.equal(result.state.status, "level-complete");
+  assert.equal(result.state.score, 53);
+  assert.equal(result.state.board.filter((owner) => owner !== 0).length, 0);
+  assert.deepEqual(result.state.tray.map((piece) => [piece.instanceId, piece.consumed]), [
+    [state.tray[0]!.instanceId, true],
+    [state.tray[1]!.instanceId, false],
+    [state.tray[2]!.instanceId, false],
+  ]);
+  const next = continueAfterLevel(result.state);
+  assert.equal(next.level, 2);
+  assert.equal(next.score, result.state.score);
+  assert.deepEqual(next.board, result.state.board);
+  assert.deepEqual(next.boardColors, result.state.boardColors);
+  assert.deepEqual(next.tray, result.state.tray);
+  assert.equal(next.randomState, result.state.randomState);
+  assert.equal(next.colorRandomState, result.state.colorRandomState);
+  assert.equal(next.rewardRandomState, result.state.rewardRandomState);
+  assert.deepEqual(next.abilityCharges, result.state.abilityCharges);
+  assert.ok(next.objectives.every((objective) => objective.cleared === 0));
+});
+
+test("level 10 rewards are granted once when objectives complete", () => {
+  const state = stateReadyToCompleteObjectives(10, [{ color: "red", target: 7, cleared: 0 }]);
+  const result = placePiece(state, state.tray[0]!.instanceId, { x: 0, y: 0 });
+  assert.equal(result.accepted, true);
+  if (!result.accepted) return;
+  const completed = result.state;
   assert.equal(completed.status, "level-complete");
   assert.deepEqual(completed.levelReward, {
     completedLevel: 10,
@@ -465,6 +753,9 @@ test("level 10 awards one charge of each ability exactly once", () => {
   const next = continueAfterLevel(completed);
   assert.deepEqual(next.abilityCharges, completed.abilityCharges);
   assert.equal(next.levelReward, null);
+  const rejectedRepeat = placePiece(completed, completed.tray.find((piece) => !piece.consumed)!.instanceId, { x: 0, y: 0 });
+  assert.equal(rejectedRepeat.accepted, false);
+  assert.deepEqual(rejectedRepeat.state.abilityCharges, completed.abilityCharges);
 });
 
 test("level 50 grants two deterministic independent random charges, including duplicates, with no cap", () => {
@@ -477,17 +768,18 @@ test("level 50 grants two deterministic independent random charges, including du
     second = nextRandomInteger(first.state, 2);
   }
 
-  const initial = stateWithTray(["dot", "dot", "dot"], {
-    level: 50,
-    completedTrays: 5,
+  const initial = stateReadyToCompleteObjectives(50, [{ color: "red", target: 7, cleared: 0 }], {
     rewardRandomState,
     charges: { rotate: 4, reverse: 8, erase: 2 },
   });
-  const completed = placeAllDots(initial);
-  const repeated = placeAllDots(initial);
+  const result = placePiece(initial, initial.tray[0]!.instanceId, { x: 0, y: 0 });
+  const repeated = placePiece(initial, initial.tray[0]!.instanceId, { x: 0, y: 0 });
+  assert.equal(result.accepted, true);
+  if (!result.accepted || !repeated.accepted) return;
+  const completed = result.state;
 
   assert.equal(completed.status, "level-complete");
-  assert.deepEqual(completed, repeated);
+  assert.deepEqual(completed, repeated.state);
   assert.equal(completed.levelReward?.random.length, 2);
   assert.equal(completed.levelReward?.random[0], completed.levelReward?.random[1]);
   assert.deepEqual(completed.levelReward?.standard, ["rotate", "reverse", "erase"]);
@@ -503,7 +795,6 @@ test("a full bag tray completes once, and Erase never returns a used piece", () 
     charges: { rotate: 0, reverse: 0, erase: 1 },
   });
   const completed = placeAllDots(state);
-  assert.equal(completed.completedTraysThisLevel, 1);
   assert.ok(completed.tray.every((piece) => !state.tray.some((old) => old.instanceId === piece.instanceId)));
   assert.ok(completed.tray.every((piece) => !piece.consumed));
   assert.equal(completed.hasProgress, true);
@@ -626,6 +917,49 @@ test("same seed and actions produce identical tray and milestone rewards", () =>
   const bag = shufflePieceBag(0xabcdef);
   assert.deepEqual(bag, shufflePieceBag(0xabcdef));
   assert.equal(nextRandomInteger(123, 2).value, nextRandomInteger(123, 2).value);
+});
+
+test("responsive board calculations stay square and within target viewport budgets", () => {
+  const portraitCases = [
+    { width: 320, height: 568, top: 24, bottom: 0 },
+    { width: 390, height: 844, top: 24, bottom: 16 },
+    { width: 768, height: 1024, top: 24, bottom: 0 },
+  ];
+  for (const viewport of portraitCases) {
+    const board = calculatePortraitBoardSize(
+      viewport.width,
+      viewport.height,
+      viewport.top,
+      viewport.bottom,
+    );
+    assert.equal(board.width, board.height);
+    assert.ok(board.width <= viewport.width);
+    assert.ok(board.height + 292 + viewport.top + viewport.bottom <= viewport.height);
+    assert.equal(
+      hasNoViewportOverflow(
+        board.width,
+        board.height + 292 + viewport.top + viewport.bottom,
+        viewport.width,
+        viewport.height,
+      ),
+      true,
+    );
+  }
+  const landscapeCases = [
+    { width: 568, height: 320 },
+    { width: 1440, height: 900 },
+  ];
+  for (const viewport of landscapeCases) {
+    const board = calculateLandscapeBoardSize(viewport.width, viewport.height);
+    assert.equal(board.width, board.height);
+    assert.ok(board.width <= viewport.width);
+    assert.equal(
+      hasNoViewportOverflow(board.width + 234, board.height + 84, viewport.width, viewport.height),
+      true,
+    );
+  }
+  assert.deepEqual(calculateBoardSize(320, 180), { width: 180, height: 180 });
+  assert.throws(() => calculateBoardSize(Number.NaN, 10), RangeError);
 });
 
 test("only Classic Block Puzzle is marked playable in the catalog", () => {
